@@ -52,3 +52,15 @@ Compilar: push no GitHub → aba Actions → artefato **MeuBanco-APK**.
 - Secrets do GitHub: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET`, `GOOGLE_ANDROID_CLIENT_ID`.
 - Variáveis do GitHub: `BACKEND_URL` (endereço do Worker) e, para testes, `PLUGGY_SANDBOX=1`.
 - Sem `BACKEND_URL` o app usa o modo avançado (chaves próprias da Pluggy).
+
+## v60
+- Início: "Livre para gastar até o fim do mês" (saldo menos gastos fixos, assinaturas e faturas que ainda saem) e por dia.
+- Gastos → Contas do mês: dia de vencimento nos gastos fixos, aviso antes do vencimento e "marcar como paga".
+- Registrar gasto com "onde": o app aprende a categoria de cada lugar e sugere da próxima vez.
+- Lembrete diário opcional (19h–22h) só quando nada foi lançado no dia; a notificação abre o "Registrar gasto".
+- Casal/família: pacote enviado por WhatsApp/e-mail junta as contas divididas e os acertos nos dois celulares e mostra os gastos da casa no mês. Sem servidor.
+- Configurações → Backup: exportar, importar, pasta na nuvem e cópias automáticas (voltaram); backup no Drive conta como feito.
+- Cotações mostram a idade real dos preços e avisam quando estão velhas.
+- Leitor de tela (TalkBack): valores, gráficos, chips, seções e abas descritos.
+- Correção: o atalho "Registrar gasto" do ícone apontava para o pacote antigo.
+- CI: workflow "Testes" roda testes e compilação em qualquer branch, sem publicar.

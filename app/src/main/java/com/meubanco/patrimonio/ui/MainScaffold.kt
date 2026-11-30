@@ -132,13 +132,8 @@ fun MainScaffold() {
         }
     }
 
-    if (Ui.quickSpend) {
-        var v by remember { mutableStateOf<Double?>(null) }; var cat by remember { mutableStateOf(s.freeSpendCategories.firstOrNull() ?: "Outro") }
-        FormDialog("Registrar gasto livre", { Ui.quickSpend = false }, "Registrar", { handle(Store.mutate { spendFree(it, v ?: 0.0, cat) }) }) {
-            NumField(v, { v = it }, "Valor", suffix = "R$")
-            ChipRow(s.freeSpendCategories.map { it to it }, cat) { cat = it }
-        }
-    }
+    if (Ui.quickSpend) QuickSpendDialog { Ui.quickSpend = false }
+    CouplePackDialog()
     if (assistant) {
         val insights = computeInsights(s)
         Sheet("💡 Assistente", { assistant = false }) {

@@ -20,13 +20,15 @@ import kotlinx.coroutines.launch
 @Composable
 fun GastosScreen() {
     val s = state()
-    var sub by remember { mutableStateOf("fixos") }
+    var sub by remember { mutableStateOf(Ui.gastosSub ?: "fixos") }
+    LaunchedEffect(Ui.gastosSub) { Ui.gastosSub?.let { sub = it; Ui.gastosSub = null } }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ChipRow(listOf("fixos" to "Gastos fixos", "livre" to "Gasto livre", "orcamento" to "Orçamento", "assinaturas" to "Assinaturas", "compras" to "Lista de compras", "dividir" to "Dividir contas", "produtos" to "Produtos"), sub) { sub = it }
+        ChipRow(listOf("fixos" to "Gastos fixos", "contas" to "Contas do mês", "livre" to "Gasto livre", "orcamento" to "Orçamento", "assinaturas" to "Assinaturas", "compras" to "Lista de compras", "dividir" to "Dividir contas", "produtos" to "Produtos"), sub) { sub = it }
         when (sub) {
             "fixos" -> FixosSection()
+            "contas" -> BillsBlock()
             "livre" -> LivreSection()
-            "dividir" -> DividirBlock()
+            "dividir" -> { DividirBlock(); CoupleSyncCard() }
             "orcamento" -> OrcamentoBlock()
             "assinaturas" -> AssinaturasBlock()
             "compras" -> ComprasSection()
@@ -49,15 +51,17 @@ private fun FixosSection() {
         var edit by remember { mutableStateOf(false) }
         Card(onClick = { edit = true }) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(Modifier.weight(1f)) { Txt(e.name, bold = true); Muted(e.category + if (e.id == s.shoppingLinkedExpenseId) " · ligado à lista de compras" else "") }
+                Column(Modifier.weight(1f)) { Txt(e.name, bold = true); Muted(e.category + (e.dueDay?.let { " · vence dia $it" } ?: "") + if (e.id == s.shoppingLinkedExpenseId) " · ligado à lista de compras" else "") }
                 Txt(money(e.amount), bold = true)
             }
         }
         if (edit) {
             var name by remember { mutableStateOf(e.name) }; var amt by remember { mutableStateOf<Double?>(e.amount) }; var cat by remember { mutableStateOf(e.category) }
+            var due by remember { mutableStateOf(e.dueDay?.toString() ?: "") }
             FormDialog("Editar gasto", { edit = false }, "Salvar", {
-                Store.mutate { e.name = name.ifBlank { e.name }; e.amount = amt ?: 0.0; e.category = cat }; true
+                Store.mutate { st -> e.name = name.ifBlank { e.name }; e.amount = amt ?: 0.0; e.category = cat; setBillDueDay(st, e.id, due.toIntOrNull()?.takeIf { it in 1..31 }) }; true
             }) {
+                Field(due, { t -> due = t.filter { it.isDigit() }.take(2) }, "Dia do vencimento (opcional)", keyboard = androidx.compose.ui.text.input.KeyboardType.Number)
                 Field(name, { name = it }, "Nome")
                 if (e.id != s.shoppingLinkedExpenseId) NumField(amt, { amt = it }, "Valor mensal", suffix = "R$")
                 else Muted("O valor vem da sua lista de compras.")
@@ -112,16 +116,7 @@ private fun LivreSection() {
         Muted("Toque numa categoria para removê-la.")
         GhostButton("＋ Nova categoria") { newCat = true }
     }
-    if (spend) {
-        var v by remember { mutableStateOf<Double?>(null) }; var cat by remember { mutableStateOf(s.freeSpendCategories.firstOrNull() ?: "Outro") }
-        FormDialog("Gasto livre", { spend = false }, "Registrar", {
-            handle(Store.mutate { spendFree(it, v ?: 0.0, cat) })
-        }) {
-            NumField(v, { v = it }, "Valor", suffix = "R$")
-            ChipRow(s.freeSpendCategories.map { it to it }, cat) { cat = it }
-            Muted("Saldo: ${formatBRL(s.cash)}")
-        }
-    }
+    if (spend) QuickSpendDialog("Gasto livre") { spend = false }
     if (newCat) {
         var n by remember { mutableStateOf("") }
         FormDialog("Nova categoria", { newCat = false }, "Adicionar", { if (n.isBlank()) false else { Store.mutate { addFreeSpendCategory(it, n.trim()) }; true } }) { Field(n, { n = it }, "Nome") }

@@ -194,13 +194,14 @@ fun listCaixinhaOptions(s: AppState): List<CaixinhaOpt> =
     s.reserves.map { CaixinhaOpt("reserve:${it.id}", it.name) } + s.goals.filter { !it.completed }.map { CaixinhaOpt("goal:${it.id}", it.name) }
 
 /* ---------- Gastos fixos e gasto livre ---------- */
-fun spendFree(s: AppState, amount: Double, category: String): Res {
+fun spendFree(s: AppState, amount: Double, category: String, where: String = ""): Res {
     if (amount <= 0) return Res.err("")
     val actual = round2(Math.min(amount, Math.max(0.0, s.cash)))
     if (actual <= 0) return Res.err("")
     s.cash -= actual
     val cat = if (s.freeSpendCategories.contains(category)) category else "Outro"
-    addHistory(s, "gastolivre", "Gasto livre — $cat", -actual, category = cat)
+    addHistory(s, "gastolivre", "Gasto livre — $cat" + (if (where.isNotBlank()) " · " + where.trim().take(40) else ""), -actual, category = cat)
+    learnCategory(s, where, cat)
     if (actual < amount - 0.01) {
         addHistory(s, "aviso", "Caixa livre insuficiente: gasto reduzido de ${formatBRL(amount)} para ${formatBRL(actual)}", 0.0)
     }

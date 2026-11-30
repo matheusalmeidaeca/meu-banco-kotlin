@@ -22,6 +22,7 @@ class MainActivity : FragmentActivity() {
         handleIntent(intent)
         Notifier.ensureChannel(this)
         DailyWorker.schedule(this)
+        try { DailyWorker.scheduleReminder(this) } catch (_: Exception) {}
         setContent {
             val s = state()
             var unlocked by rememberSaveable { mutableStateOf(false) }
@@ -55,7 +56,8 @@ class MainActivity : FragmentActivity() {
         if (i?.action == com.meubanco.patrimonio.widget.BalanceWidget.ACTION_QUICK_SPEND) Ui.quickSpend = true
         if (i?.action == android.content.Intent.ACTION_SEND && i.type == "text/plain") {
             val txt = i.getStringExtra(android.content.Intent.EXTRA_TEXT) ?: ""
-            if (txt.isNotBlank()) { Ui.sharedText = txt; Ui.smartOpenTick++; Store.mutate { it.activeMainTab = "conta" } }
+            if (isCouplePack(txt)) Ui.couplePack = txt
+            else if (txt.isNotBlank()) { Ui.sharedText = txt; Ui.smartOpenTick++; Store.mutate { it.activeMainTab = "conta" } }
         }
         if (i?.action == android.content.Intent.ACTION_SEND && i.type != "text/plain") {
             @Suppress("DEPRECATION") val uri = i.getParcelableExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM)

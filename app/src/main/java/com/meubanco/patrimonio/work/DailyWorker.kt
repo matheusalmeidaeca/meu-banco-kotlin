@@ -27,11 +27,13 @@ object Notifier {
             nm.createNotificationChannel(NotificationChannel(CH, "Avisos do banco", NotificationManager.IMPORTANCE_DEFAULT))
         }
     }
-    fun show(ctx: Context, id: Int, title: String, text: String) {
+    /** `action`: abre o app já numa ação (ex.: registrar gasto). */
+    fun show(ctx: Context, id: Int, title: String, text: String, action: String? = null) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         ensureChannel(ctx)
-        val pi = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val open = Intent(ctx, MainActivity::class.java).also { if (action != null) it.action = action }
+        val pi = PendingIntent.getActivity(ctx, if (action != null) 100 + id else 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(ctx, CH)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -75,6 +77,12 @@ class DailyWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
                     Notifier.show(ctx, 50, "Seu resumo da semana", weekSummary(s).text())
                 }
             }
+            val today = AppClock.todayISO()
+            billsToNotify(s, today).forEach { b ->
+                markBillNotified(s, today, b.expense.id)
+                Notifier.show(ctx, 60 + b.expense.id % 1000, if (b.overdue) "Conta vencida" else "Conta a pagar", billNoticeText(b) + " Já pagou? Marque em Gastos → Contas do mês.")
+            }
+            Store.commit()
             if (s.settings.notifyDebt && s.debts.any { it.balance > 0 }) {
                 val key = "debt|" + ymKey(s.simDateISO)
                 if (isoToDate(s.simDateISO).dayOfMonth <= 5 && s.budgetAlerted[key] != true) {
@@ -97,11 +105,44 @@ class DailyWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
     private fun Int?.orEmpty() = this ?: 0
 
     companion object {
+        const val REMINDER = "lembrete-diario"
+
+        /** Lembrete diário para lançar gastos, no horário escolhido. Desligado: cancela. */
+        fun scheduleReminder(ctx: Context) {
+            Store.init(ctx)
+            val st = Store.state.settings
+            val wm = WorkManager.getInstance(ctx)
+            if (!st.notifyDailyLog) { wm.cancelUniqueWork(REMINDER); return }
+            val now = java.time.LocalDateTime.now()
+            var next = now.toLocalDate().atTime(clampI(st.dailyLogHour, 6, 23), 0)
+            if (!next.isAfter(now)) next = next.plusDays(1)
+            val delay = java.time.Duration.between(now, next).toMinutes()
+            val req = PeriodicWorkRequestBuilder<ReminderWorker>(24, TimeUnit.HOURS)
+                .setInitialDelay(delay, TimeUnit.MINUTES)
+                .build()
+            wm.enqueueUniquePeriodicWork(REMINDER, ExistingPeriodicWorkPolicy.UPDATE, req)
+        }
+
         fun schedule(ctx: Context) {
             val req = PeriodicWorkRequestBuilder<DailyWorker>(24, TimeUnit.HOURS)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
             WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("daily", ExistingPeriodicWorkPolicy.KEEP, req)
         }
+    }
+}
+
+/** No fim do dia: se a pessoa ainda não lançou nada hoje, lembra (com atalho para registrar). */
+class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val ctx = applicationContext
+        Store.init(ctx)
+        val s = Store.state
+        val today = AppClock.todayISO()
+        val msg = dailyLogReminder(s, today) ?: return Result.success()
+        markDailyLogReminded(s, today)
+        Store.commit(); Store.writeNow()
+        Notifier.show(ctx, 70, "Gastos de hoje", msg, com.meubanco.patrimonio.widget.BalanceWidget.ACTION_QUICK_SPEND)
+        return Result.success()
     }
 }

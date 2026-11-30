@@ -45,6 +45,10 @@ object Ui {
     var toast by mutableStateOf<String?>(null)
     var celebration by mutableStateOf<Celebration?>(null)
     var quickSpend by mutableStateOf(false)
+    /** Abre uma sub-aba de Gastos ("contas", "dividir"…) vinda de outra tela. */
+    var gastosSub by mutableStateOf<String?>(null)
+    /** Pacote do casal recebido (compartilhado ou colado), esperando confirmação. */
+    var couplePack by mutableStateOf<String?>(null)
     /** Extrato (OFX/CSV) recebido pelo compartilhar de outro app; a tela Importar consome. */
     var sharedStatement by mutableStateOf<String?>(null)
     /** Texto recebido pelo compartilhar (aviso ou comprovante do banco); o Lançamento inteligente consome. */

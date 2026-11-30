@@ -119,6 +119,9 @@ class Goal(
 )
 
 @Serializable
+class PartnerMonth(var ym: String = "", var name: String = "", var spent: Double = 0.0, var cats: Map<String, Double> = emptyMap(), var receivedAt: String = "")
+
+@Serializable
 class SharedBill(
     var id: Int = 0,
     var name: String = "",
@@ -127,6 +130,8 @@ class SharedBill(
     var mySharePct: Double = 50.0,
     var date: String = "",
     var settled: Boolean = false,
+    /** conta que veio do aparelho da outra pessoa ("idDoAparelho#id"); null = criada aqui */
+    var origin: String? = null,
 )
 
 @Serializable
@@ -180,7 +185,11 @@ class Fgts(var balance: Double = 0.0, var lastBackfillAmount: Double = 0.0)
 class Profile(var birthDateISO: String? = null, var sex: String? = null)
 
 @Serializable
-class Expense(var id: Int = 0, var name: String = "", var amount: Double = 0.0, var category: String = "Outros")
+class Expense(
+    var id: Int = 0, var name: String = "", var amount: Double = 0.0, var category: String = "Outros",
+    /** dia do vencimento (1–31) para a lista "Contas do mês"; null = sem lembrete */
+    @Serializable(with = LInt::class) var dueDay: Int? = null,
+)
 
 @Serializable
 class HistoryEntry(
@@ -311,6 +320,11 @@ class Settings(
     var notifyDebt: Boolean = true,
     var notifyCard: Boolean = true,
     var notifyWeekly: Boolean = true,
+    // v60
+    var notifyBills: Boolean = true,
+    @Serializable(with = LInt::class) var billDaysBefore: Int = 1,
+    var notifyDailyLog: Boolean = false,
+    @Serializable(with = LInt::class) var dailyLogHour: Int = 20,
 )
 
 /**
@@ -449,6 +463,10 @@ class AppState(
     var investInflationOverride: Double? = null,
     var investContribGrowthPct: Double = 0.0,
     var investReinvest: Boolean = true,
+    // ---- v60: contas do mês e casal ----
+    var billsPaid: MutableMap<String, MutableList<Int>> = mutableMapOf(),   // "2026-11" -> ids das contas marcadas como pagas
+    var coupleId: String = "",                                              // identifica este aparelho nos pacotes do casal
+    var partnerMonth: PartnerMonth? = null,                                 // gastos do mês enviados pela outra pessoa
 
     // campos legados (versões antigas do app em HTML) — só lidos na migração
     var cdb: LegacyCdb? = null,

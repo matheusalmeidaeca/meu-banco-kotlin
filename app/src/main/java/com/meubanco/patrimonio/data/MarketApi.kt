@@ -136,7 +136,9 @@ object MarketApi {
         }
         if (fileOk >= Math.ceil(s.assets.size / 2.0)) {
             s.market.assetsUpdatedAt = AppClock.todayISO()
-            s.market.assetsUpdatedAtMs = AppClock.nowMs()
+            // hora dos preços no próprio arquivo: se o robô de cotações parar, o app mostra a idade real
+            val srcMs = file?.get("updatedAtMs")?.jsonPrimitive?.longOrNull?.takeIf { it in 1..AppClock.nowMs() }
+            s.market.assetsUpdatedAtMs = srcMs ?: AppClock.nowMs()
             s.market.assetsCheckedAtMs = AppClock.nowMs()
             s.market.assetsError = null
             return@withContext fileOk to "✓ $fileOk ativo(s) atualizado(s) pelo arquivo de cotações."

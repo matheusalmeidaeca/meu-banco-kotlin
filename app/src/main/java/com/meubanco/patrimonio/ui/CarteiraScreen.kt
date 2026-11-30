@@ -114,8 +114,9 @@ fun CarteiraScreen() {
                     Store.commit(); msg = m; refreshing = false
                 }
             }
-            s.market.assetsUpdatedAt?.let { Muted("última: ${formatSimDate(it)}") }
+            (ageLabel(s.market.assetsUpdatedAtMs)?.let { "preços de $it" } ?: s.market.assetsUpdatedAt?.let { "última: ${formatSimDate(it)}" })?.let { Muted(it) }
         }
+        if (quotesStale(s)) Txt("⚠️ As cotações estão desatualizadas. Os valores da carteira podem estar diferentes dos de hoje.", color = P.gold, style = T.small)
         if (msg.isNotBlank()) Muted(msg)
         ChipRow(listOf("todos" to "Todos", "minhas" to "Minhas") + CATEGORY_LABELS.map { it.key to it.value }, cat) { cat = it }
         s.assets.filter { when (cat) { "todos" -> true; "minhas" -> it.quantity > 0; else -> it.category == cat } }.forEach { a ->

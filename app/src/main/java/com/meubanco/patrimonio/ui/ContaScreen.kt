@@ -35,9 +35,13 @@ fun ContaScreen(goTab: (String) -> Unit) {
             }
             KV("Patrimônio total", money(totalNetWorth(s)), P.gold)
             KV("Na carteira de investimentos", money(portfolioValue(s) + s.leftover))
+            if (quotesStale(s) && portfolioValue(s) > 0) Muted("⚠️ Cotações de ${ageLabel(s.market.assetsUpdatedAtMs) ?: "dias atrás"}: o valor da carteira pode estar desatualizado.")
             KV("Em caixinhas e metas", money(reservesTotalBalance(s) + goalsTotalSaved(s)))
             if (s.fgts.balance > 0) KV("FGTS", money(s.fgts.balance))
         }
+
+        if (s.onboardingCompleted != false) FreeToSpendCard(goTab)
+        BillsHomeCard(goTab)
 
         if (s.realAccounts.isNotEmpty()) Card(onClick = { goTab("config") }) {
             val b = realBalances(s); val m = realMonthSummary(s, AppClock.todayISO().take(7))

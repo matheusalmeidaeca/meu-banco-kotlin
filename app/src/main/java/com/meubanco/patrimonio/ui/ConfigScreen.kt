@@ -198,6 +198,21 @@ fun ConfigScreen() {
             SwitchRow("Resumo semanal (domingo)", s.settings.notifyWeekly) { Store.mutate { st -> st.settings.notifyWeekly = it } }
             SwitchRow("Orçamento por categoria", s.settings.notifyBudget) { Store.mutate { st -> st.settings.notifyBudget = it } }
             SwitchRow("Parcelas de dívidas", s.settings.notifyDebt) { Store.mutate { st -> st.settings.notifyDebt = it } }
+            SwitchRow("Contas do mês perto do vencimento", s.settings.notifyBills) { Store.mutate { st -> st.settings.notifyBills = it } }
+            if (s.settings.notifyBills) ChipRow(listOf("0" to "No dia", "1" to "1 dia antes", "2" to "2 dias antes", "3" to "3 dias antes"), s.settings.billDaysBefore.toString()) { d ->
+                Store.mutate { st -> st.settings.billDaysBefore = d.toInt() }
+            }
+            SwitchRow("Lembrete diário para registrar gastos", s.settings.notifyDailyLog) { on ->
+                Store.mutate { st -> st.settings.notifyDailyLog = on }
+                com.meubanco.patrimonio.work.DailyWorker.scheduleReminder(ctx)
+            }
+            if (s.settings.notifyDailyLog) {
+                Muted("Só avisa se você ainda não lançou nada no dia.")
+                ChipRow(listOf(19, 20, 21, 22).map { it.toString() to "${it}h" }, s.settings.dailyLogHour.toString()) { h ->
+                    Store.mutate { st -> st.settings.dailyLogHour = h.toInt() }
+                    com.meubanco.patrimonio.work.DailyWorker.scheduleReminder(ctx)
+                }
+            }
             NumField(s.settings.notifyCardDays.toDouble(), { Store.mutate { st -> st.settings.notifyCardDays = (it ?: 3.0).toInt() } }, "Avisar fatura X dias antes", decimals = false)
             NumField(s.settings.notifyBackupDays.toDouble(), { Store.mutate { st -> st.settings.notifyBackupDays = (it ?: 14.0).toInt() } }, "Lembrar de backup a cada X dias", decimals = false)
             NumField(s.settings.notifyGoalPct.toDouble(), { Store.mutate { st -> st.settings.notifyGoalPct = (it ?: 90.0).toInt() } }, "Avisar meta ao atingir", suffix = "%", decimals = false)
@@ -230,7 +245,7 @@ fun ConfigScreen() {
             GhostButton("Zerar histórico e movimentos", danger = true) { confirm = "Apagar histórico, extrato e estatísticas? Saldos não mudam." to { Store.mutate { resetPartial(it, "history") } } }
             GhostButton("Apagar tudo e recomeçar", danger = true) { confirm = "Apagar TODOS os dados e recomeçar o cadastro? Isso não pode ser desfeito." to { Store.resetAll() } }
         }
-        Muted("Admoney · versão 59.0-kotlin")
+        Muted("Admoney · versão 60.0-kotlin")
     }
     }
     pinDialog.let { if (it) PinSetDialog { pinDialog = false } }

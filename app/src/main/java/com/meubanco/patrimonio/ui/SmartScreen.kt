@@ -32,7 +32,7 @@ fun SmartScreen() {
         if (pix != null) { draft = SDraft("pix", pix.amount, pix.name, "", pix); return }
         val e = parseSmartSentence(t, s.freeSpendCategories)
         if (e == null) { draft = null; Ui.show("Não entendi. Diga o valor e o que foi, por exemplo: gastei 25,90 no mercado.") }
-        else draft = SDraft(e.kind, e.amount, e.who, e.category)
+        else draft = SDraft(e.kind, e.amount, e.who, if (e.kind == "gasto") suggestSpendCategory(s, e.who, e.category) else e.category)
     }
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) {
@@ -64,7 +64,7 @@ fun SmartScreen() {
                     Muted("Destinatário: ${d.pix.name}" + (if (d.pix.city.isNotBlank()) " · ${d.pix.city}" else ""))
                 } else ChipRow(listOf("gasto" to "Gasto", "entrada" to "Entrada", "pix" to "Pix enviado"), d.kind) { d.kind = it }
                 key(d.pix, d.amount == null) { NumField(d.amount, { d.amount = it }, "Valor", suffix = "R$") }
-                if (d.pix == null) Field(d.who, { d.who = it }, if (d.kind == "entrada") "De quem" else if (d.kind == "pix") "Para quem" else "Onde (opcional)")
+                if (d.pix == null) Field(d.who, { w -> d.who = w; if (d.kind == "gasto") learnedCategory(s, w)?.let { d.cat = it } }, if (d.kind == "entrada") "De quem" else if (d.kind == "pix") "Para quem" else "Onde (opcional)")
                 if (d.kind == "gasto") ChipRow(s.freeSpendCategories.map { it to it }, d.cat) { d.cat = it }
                 if (d.kind == "pix" && d.who.isNotBlank()) {
                     if (pixIsNewRecipient(s, d.who)) Txt("⚠️ Primeira vez enviando para ${d.who.trim()}. Confira o nome.", color = P.gold)
@@ -81,7 +81,7 @@ fun SmartScreen() {
                             else if (!chk.ok) { if (chk.msg.isNotBlank()) Ui.show(chk.msg) }
                             else if (handle(Store.mutate { executeSendPix(it, d.who.trim(), v) })) { draft = null; text = "" }
                         }
-                        else -> if (handle(Store.mutate { spendFree(it, v, d.cat) })) { draft = null; text = "" }
+                        else -> if (handle(Store.mutate { spendFree(it, v, d.cat, d.who) })) { draft = null; text = "" }
                     }
                 }
                 GhostButton("Descartar", Modifier.fillMaxWidth()) { draft = null }
