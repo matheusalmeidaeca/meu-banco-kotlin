@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.fragment.app.FragmentActivity
@@ -27,7 +28,9 @@ private fun Section(title: String, open: Boolean = false, content: @Composable C
     var o by remember { mutableStateOf(open) }
     if (q.isNotEmpty()) o = true
     Card(onClick = { o = !o }) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { H2(title); Txt(if (o) "▲" else "▼", color = P.muted) }
+        Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { stateDescription = if (o) "aberto" else "fechado" }, horizontalArrangement = Arrangement.SpaceBetween) {
+            H2(title); Txt(if (o) "▲" else "▼", Modifier.clearAndSetSemantics {}, color = P.muted)
+        }
         if (o) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
     }
 }
@@ -69,6 +72,21 @@ fun ConfigScreen() {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Field(query, { query = it }, "🔎 Buscar configuração (ex.: PIN, cartão, backup)")
         Section("🔐 Conta Google (login e backup)", open = true) { GoogleAccountBox() }
+        Section("💾 Backup") {
+            val last = s.lastBackupAt?.let { daysSinceBackup(it) }
+            Txt(when (last) { null -> "Nenhum backup feito ainda."; 0 -> "Último backup: hoje."; 1 -> "Último backup: ontem."; else -> "Último backup: há $last dias." },
+                color = if (last == null || last >= s.settings.notifyBackupDays) P.gold else P.green, bold = true)
+            Muted("O backup guarda todos os seus dados num arquivo. Com ele você recupera tudo se trocar ou perder o celular.")
+            SwitchRow("Backup automático todo dia", s.settings.autoBackupEnabled) { Store.mutate { st -> st.settings.autoBackupEnabled = it } }
+            PrimaryButton("Exportar backup agora (.json)") { export.launch(Backup.suggestedName()) }
+            val folder = remember(cloudTick) { Backup.cloudFolderName(ctx) }
+            GhostButton(if (folder == null) "Escolher pasta na nuvem (Drive, Dropbox…)" else "Pasta na nuvem: $folder (trocar)", Modifier.fillMaxWidth()) { cloudPick.launch(null) }
+            Muted("Com uma pasta escolhida, o backup automático grava lá todo dia.")
+            GhostButton("Importar backup de um arquivo", Modifier.fillMaxWidth()) {
+                confirm = "Importar um backup substitui todos os dados atuais. Continuar?" to { import.launch(arrayOf("application/json", "*/*")) }
+            }
+            GhostButton("Cópias automáticas deste celular", Modifier.fillMaxWidth()) { restore = true }
+        }
         Section("🧭 Objetivo e abas") {
             Muted("Seu objetivo principal define as dicas em destaque.")
             ChipRow(GOALS, s.mainGoal) { Store.mutate { st -> st.mainGoal = it } }
@@ -244,7 +262,7 @@ fun ConfigScreen() {
             }
         }
     }
-    confirm?.let { (t, f) -> Confirm(t, { f(); confirm = null }, { confirm = null }, "Apagar") }
+    confirm?.let { (t, f) -> Confirm(t, { f(); confirm = null }, { confirm = null }, if (t.startsWith("Importar")) "Importar" else "Apagar") }
 }
 
 @Composable

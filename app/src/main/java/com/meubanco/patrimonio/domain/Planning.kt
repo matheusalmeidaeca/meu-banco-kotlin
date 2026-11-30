@@ -245,8 +245,8 @@ val GLOSSARY = listOf(
 
 val FAQ = listOf(
     "Por onde começo?" to "Cadastre seus gastos fixos, guarde um valor pequeno todo mês na reserva e defina um teto de orçamento. Os \"Primeiros passos\" abaixo mostram o que falta.",
-    "Meus dados estão seguros?" to "Tudo fica só no seu celular. Nada é enviado para servidores. Faça backups (Configurações → Dados) para não perder se o aparelho quebrar.",
-    "Como importo os dados do app antigo (HTML)?" to "Exporte o backup .json no app antigo e importe em Configurações → Dados → Importar backup.",
+    "Meus dados estão seguros?" to "Seus lançamentos ficam no seu celular. Só saem dele se você pedir: o backup automático vai para uma pasta escondida do SEU Google Drive (se você entrar com Google) ou para a pasta de nuvem que você escolher. As cotações são só baixadas, nada seu é enviado. Para não perder nada se o aparelho quebrar, use Configurações → Backup.",
+    "Como importo os dados do app antigo (HTML)?" to "Exporte o backup .json no app antigo e importe em Configurações → Backup → Importar backup.",
     "O dinheiro aqui é de verdade?" to "É um controle pessoal e simulador: ele não move dinheiro real. Use o extrato importado ou lance seus gastos para espelhar a sua vida.",
     "As cotações são em tempo real?" to "São atualizadas a cada poucos minutos com o app aberto e uma vez por dia em segundo plano, podendo ter atraso.",
     "O app dá recomendação de investimento?" to "Não. Ele mostra informações e simulações. Decisões de investimento são suas; em caso de dúvida, procure um profissional certificado.",

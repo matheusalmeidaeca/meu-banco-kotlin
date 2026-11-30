@@ -29,7 +29,9 @@ object Backup {
         val name = "meu-banco-backup.json"
         val f = dir.findFile(name) ?: dir.createFile("application/json", name) ?: return false
         ctx.contentResolver.openOutputStream(f.uri, "wt")!!.use { it.write(encodeState(Store.state, true).toByteArray()) }
-        prefs(ctx).edit().putString("last", java.time.Instant.ofEpochMilli(AppClock.nowMs()).toString()).apply()
+        val now = java.time.Instant.ofEpochMilli(AppClock.nowMs()).toString()
+        prefs(ctx).edit().putString("last", now).apply()
+        Store.markBackedUp(now)
         true
     } catch (e: Exception) { false }
 

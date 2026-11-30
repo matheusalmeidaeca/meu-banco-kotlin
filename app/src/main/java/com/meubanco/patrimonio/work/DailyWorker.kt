@@ -82,9 +82,14 @@ class DailyWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
                     Notifier.show(ctx, 40, "Dívidas do mês", "Parcelas mínimas somam ${formatBRL(debtMinTotal(s))}. Veja o plano de quitação em Planejamento.")
                 }
             }
+            // Backup no Drive ou na pasta de nuvem atualiza lastBackupAt; só avisa quando nenhum deles está funcionando.
             val ds = daysSinceBackup(s.lastBackupAt ?: "")
-            if (s.settings.notifyBackupDays > 0 && (ds == null || ds >= s.settings.notifyBackupDays))
-                Notifier.show(ctx, 20, "Hora do backup", "Exporte um backup em Configurações → Dados.")
+            if (s.settings.notifyBackupDays > 0 && (ds == null || ds >= s.settings.notifyBackupDays)) {
+                val auto = s.settings.autoBackupEnabled && (com.meubanco.patrimonio.data.GoogleDrive.isSignedIn(ctx) || Backup.cloudFolder(ctx) != null)
+                Notifier.show(ctx, 20, if (auto) "Backup automático parado" else "Hora do backup",
+                    if (auto) (if (ds == null) "Ainda não consegui fazer nenhum backup." else "O último backup foi há $ds dia(s).") + " Abra Configurações → Backup para conferir."
+                    else "Entre com Google ou exporte um backup em Configurações → Backup.")
+            }
         } catch (e: Exception) { return Result.retry() }
         return Result.success()
     }

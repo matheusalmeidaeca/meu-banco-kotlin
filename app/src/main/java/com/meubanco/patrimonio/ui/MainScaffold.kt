@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.*
 import com.meubanco.patrimonio.data.Store
 import com.meubanco.patrimonio.domain.*
 import kotlinx.coroutines.launch
@@ -77,7 +78,7 @@ fun MainScaffold() {
                 }
                 Spacer(Modifier.height(6.dp))
                 tabs.filter { it.first != "mais" }.forEach { (k, label) ->
-                    NavigationDrawerItem(label = { Text(label) }, icon = { Text(TAB_ICON[k] ?: "•") }, selected = k == tab, onClick = { go(k) },
+                    NavigationDrawerItem(label = { Text(label) }, icon = { Text(TAB_ICON[k] ?: "•", Modifier.clearAndSetSemantics {}) }, selected = k == tab, onClick = { go(k) },
                         modifier = Modifier.padding(horizontal = 8.dp),
                         colors = NavigationDrawerItemDefaults.colors(selectedContainerColor = P.card2, unselectedContainerColor = P.card,
                             selectedTextColor = P.text, unselectedTextColor = P.text))
@@ -100,7 +101,7 @@ fun MainScaffold() {
             bottomBar = {
                 NavigationBar(containerColor = P.card) {
                     BOTTOM_TABS.filter { it.first !in hidden }.forEach { (k, label) ->
-                        NavigationBarItem(selected = k == tab || (k == "mais" && tab in MAIS_TABS), onClick = { go(k) }, icon = { Text(TAB_ICON[k] ?: "•") }, label = { Text(label, fontSize = 11.sp) },
+                        NavigationBarItem(selected = k == tab || (k == "mais" && tab in MAIS_TABS), onClick = { go(k) }, icon = { Text(TAB_ICON[k] ?: "•", Modifier.clearAndSetSemantics {}) }, label = { Text(label, fontSize = 11.sp) },
                             colors = NavigationBarItemDefaults.colors(indicatorColor = P.card2, selectedTextColor = P.text, unselectedTextColor = P.muted))
                     }
                 }
@@ -109,7 +110,7 @@ fun MainScaffold() {
                 if (s.settings.assistantEnabled) {
                     val n = remember(Store.rev) { computeInsights(s).size }
                     BadgedBox(badge = { if (n > 0) Badge { Text("$n") } }) {
-                        FloatingActionButton({ assistant = true }, containerColor = P.brand) { Txt("💡", style = T.title) }
+                        FloatingActionButton({ assistant = true }, Modifier.semantics { contentDescription = if (n > 0) "Assistente: $n dica(s)" else "Assistente" }, containerColor = P.brand) { Txt("💡", Modifier.clearAndSetSemantics {}, style = T.title) }
                     }
                 }
             },

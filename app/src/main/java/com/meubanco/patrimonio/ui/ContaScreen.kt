@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.meubanco.patrimonio.data.Store
 import com.meubanco.patrimonio.domain.*
 
@@ -25,7 +27,8 @@ fun ContaScreen(goTab: (String) -> Unit) {
         // saldo
         Card {
             Muted("Conta corrente · ag. ${s.account.agency} · ${s.account.number}")
-            Txt(money(s.cash), style = T.big, bold = true)
+            val saldo = money(s.cash)
+            Txt(saldo, Modifier.semantics { contentDescription = "Saldo em conta: ${spoken(saldo)}" }, style = T.big, bold = true)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GhostButton("Enviar Pix", Modifier.weight(1f)) { pix = "send" }
                 GhostButton("Receber Pix", Modifier.weight(1f)) { pix = "receive" }

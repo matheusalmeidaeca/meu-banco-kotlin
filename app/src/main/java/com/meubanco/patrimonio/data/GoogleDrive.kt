@@ -114,7 +114,7 @@ object GoogleDrive {
 
     /** Backup completo do estado atual. Mensagem pronta para a tela. */
     suspend fun backupNow(ctx: Context, token: String): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        try { upload(token, encodeState(Store.state, true)); markUploaded(ctx); "Backup enviado ao seu Google Drive" }
+        try { upload(token, encodeState(Store.state, true)); markUploaded(ctx); Store.markBackedUp(); "Backup enviado ao seu Google Drive" }
         catch (e: Exception) { "Não consegui enviar (${e.message ?: "sem rede"})" }
     }
 

@@ -1,0 +1,51 @@
+name: Testes
+
+# Roda em qualquer branch e em pull requests: testes do motor, compilação do app e testes do servidor.
+# Não publica nada (a publicação do APK continua no "Compilar APK", só na main).
+on:
+  push:
+    branches-ignore: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Preparar SDK Android
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SM=$(ls "$SDK"/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | "$SM" --licenses > /dev/null || true
+          "$SM" "platforms;android-34" "build-tools;34.0.0" > /dev/null || true
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Testes do motor financeiro e compilação
+        run: chmod +x gradlew && ./gradlew testDebugUnitTest assembleDebug --no-daemon
+
+      - name: Relatório dos testes (se falhar)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relatorio-testes
+          retention-days: 3
+          path: app/build/reports/tests/
+
+  servidor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Testes do servidor
+        run: node cloudflare/worker.test.mjs

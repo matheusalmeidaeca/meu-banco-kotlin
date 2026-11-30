@@ -27,6 +27,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.unit.sp
 import com.meubanco.patrimonio.data.Store
 import com.meubanco.patrimonio.domain.*
@@ -79,7 +88,7 @@ fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: 
     val m = modifier.fillMaxWidth().graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 28f }
         .clip(shape).background(P.card)
         .neonBorder(shape)
-        .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+        .let { if (onClick != null) it.clickable(role = Role.Button, onClick = onClick) else it }
         .padding(14.dp)
     Column(m, verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
 }
@@ -91,11 +100,11 @@ fun Txt(text: String, modifier: Modifier = Modifier, color: Color = P.text, styl
 }
 
 @Composable fun Muted(text: String, modifier: Modifier = Modifier) = Txt(text, modifier, P.muted, T.small)
-@Composable fun H2(text: String) = Txt(text, style = T.h2, bold = true)
+@Composable fun H2(text: String) = Txt(text, Modifier.semantics { heading() }, style = T.h2, bold = true)
 
 @Composable
 fun KV(k: String, v: String, vColor: Color = P.text) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "$k: ${spoken(v)}" }, horizontalArrangement = Arrangement.SpaceBetween) {
         Txt(k, color = P.muted, modifier = Modifier.weight(1f))
         Txt(v, color = vColor, bold = true, align = TextAlign.End)
     }
@@ -120,7 +129,8 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
     val shape = CutShape(8.dp)
     Box(Modifier.clip(shape).background(if (selected) Brush.horizontalGradient(listOf(P.brand, P.brand.copy(alpha = 0.75f).compositeOver(NeonCyan))) else Brush.horizontalGradient(listOf(P.card2, P.card2)))
         .let { if (selected) it else it.neonBorder(shape) }
-        .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp)) {
+        .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+        .defaultMinSize(minHeight = 36.dp).padding(horizontal = 12.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
         Txt(text, color = if (selected) Color.White else P.text, style = T.small)
     }
 }
@@ -186,7 +196,8 @@ fun fmtPlain(v: Double): String = if (v == Math.floor(v) && Math.abs(v) < 1e12) 
 @Composable
 fun Progress(frac: Double, color: Color = P.brand, modifier: Modifier = Modifier) {
     val f by animateFloatAsState(clamp(frac, 0.0, 1.0).toFloat(), tween(if (motionEnabled()) 600 else 0, easing = FastOutSlowInEasing), label = "progresso")
-    Box(modifier.fillMaxWidth().height(8.dp).clip(CutShape(4.dp)).background(P.card2)) {
+    Box(modifier.fillMaxWidth().height(8.dp).clip(CutShape(4.dp)).background(P.card2)
+        .semantics { progressBarRangeInfo = ProgressBarRangeInfo(clamp(frac, 0.0, 1.0).toFloat(), 0f..1f) }) {
         Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(Brush.horizontalGradient(listOf(color, if (color == P.brand) NeonCyan else color.copy(alpha = 0.7f)))))
     }
 }
@@ -196,7 +207,10 @@ fun Progress(frac: Double, color: Color = P.brand, modifier: Modifier = Modifier
 fun ExpandCard(title: String, open: Boolean = false, openKey: Any? = null, content: @Composable ColumnScope.() -> Unit) {
     var o by remember(openKey) { mutableStateOf(open) }
     Card {
-        Row(Modifier.fillMaxWidth().clickable { o = !o }.padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) { H2(title); Txt(if (o) "▲" else "▼", color = P.muted) }
+        Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = if (o) "recolher" else "abrir") { o = !o }
+            .semantics(mergeDescendants = true) { stateDescription = if (o) "aberto" else "fechado" }.padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            H2(title); Txt(if (o) "▲" else "▼", Modifier.clearAndSetSemantics {}, color = P.muted)
+        }
         if (o) content()
     }
 }
@@ -221,7 +235,7 @@ fun Confirm(text: String, onYes: () -> Unit, onNo: () -> Unit, yes: String = "Co
 @Composable
 fun Donut(slices: List<Slice>, modifier: Modifier = Modifier.size(150.dp)) {
     val total = slices.sumOf { it.value }.takeIf { it > 0 } ?: 1.0
-    Canvas(modifier) {
+    Canvas(modifier.clearAndSetSemantics {}) {
         val stroke = size.minDimension * 0.22f
         var start = -90f
         slices.forEach { sl ->
@@ -236,8 +250,9 @@ fun Donut(slices: List<Slice>, modifier: Modifier = Modifier.size(150.dp)) {
 
 /** Linha simples (patrimônio no tempo). */
 @Composable
-fun LineChart(values: List<Double>, modifier: Modifier = Modifier, color: Color = P.brand) {
-    Canvas(modifier.fillMaxWidth().height(120.dp)) {
+fun LineChart(values: List<Double>, modifier: Modifier = Modifier, color: Color = P.brand, percent: Boolean = false) {
+    val desc = chartDescription(values, percent, state().settings.hideBalance)
+    Canvas(modifier.fillMaxWidth().height(120.dp).semantics { contentDescription = desc }) {
         if (values.size < 2) return@Canvas
         val mn = values.min(); val mx = values.max()
         val rng = if (mx - mn < 1e-9) 1.0 else mx - mn
@@ -257,8 +272,9 @@ fun BarList(items: List<Pair<String, Double>>, color: Color = P.brand) {
     val mx = items.maxOfOrNull { it.second }?.takeIf { it > 0 } ?: 1.0
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items.forEach { (k, v) ->
-            Column {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Txt(k, style = T.small); Txt(money(v), style = T.small, bold = true) }
+            val mv = money(v)
+            Column(Modifier.clearAndSetSemantics { contentDescription = "$k: ${spoken(mv)}" }) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Txt(k, style = T.small); Txt(mv, style = T.small, bold = true) }
                 Progress(v / mx, color)
             }
         }
@@ -272,7 +288,9 @@ fun Spacer8() = Spacer(Modifier.height(8.dp))
 @Composable
 fun BarChart(items: List<Pair<String, Double>>, color: Color = P.green) {
     val mx = items.maxOfOrNull { it.second }?.takeIf { it > 0 } ?: 1.0
-    Row(Modifier.fillMaxWidth().height(150.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
+    val hide = state().settings.hideBalance
+    val desc = "Gráfico de barras. " + items.joinToString("; ") { (k, v) -> "$k: " + if (hide) "valor oculto" else formatBRL(v) }
+    Row(Modifier.fillMaxWidth().height(150.dp).clearAndSetSemantics { contentDescription = desc }, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
         items.forEach { (k, v) ->
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(if (v >= 1000) "${Math.round(v / 100) / 10.0}k" else "${Math.round(v)}", color = P.muted, fontSize = 9.sp, maxLines = 1)
@@ -295,7 +313,7 @@ fun PieWithLegend(items: List<Pair<String, Double>>) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             slices.forEach { sl ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(sl.color)))
+                    Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(sl.color)).clearAndSetSemantics {})
                     Txt("${sl.label} · ${Math.round(sl.value / tot * 100)}%", style = T.small)
                 }
             }
@@ -312,7 +330,7 @@ fun DateField(label: String, iso: String, onChange: (String) -> Unit, modifier: 
             placeholder = { Text("Toque para escolher") },
             colors = OutlinedTextFieldDefaults.colors(focusedTextColor = P.text, unfocusedTextColor = P.text,
                 focusedBorderColor = P.brand, unfocusedBorderColor = P.line, focusedLabelColor = P.brand, unfocusedLabelColor = P.muted))
-        Box(Modifier.matchParentSize().clickable {
+        Box(Modifier.matchParentSize().semantics { contentDescription = "$label: " + if (iso.isBlank()) "não escolhida" else formatSimDate(iso) }.clickable(role = Role.Button, onClickLabel = "escolher data") {
             val d = if (Regex("\\d{4}-\\d{2}-\\d{2}").matches(iso)) isoToDate(iso) else java.time.LocalDate.of(defaultYear, 1, 1)
             android.app.DatePickerDialog(ctx, { _, y, m, day -> onChange("%04d-%02d-%02d".format(y, m + 1, day)) }, d.year, d.monthValue - 1, d.dayOfMonth).show()
         })
@@ -322,4 +340,18 @@ fun DateField(label: String, iso: String, onChange: (String) -> Unit, modifier: 
 fun shareText(ctx: android.content.Context, text: String, title: String = "Compartilhar") {
     val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)
     ctx.startActivity(android.content.Intent.createChooser(i, title))
+}
+
+
+/** Como o leitor de tela deve falar um valor: "R$ •••••" vira "valor oculto". */
+fun spoken(v: String): String = if (v.contains("•")) "valor oculto" else v
+
+/** Resumo falado de um gráfico de linha (TalkBack não "vê" o desenho). */
+fun chartDescription(values: List<Double>, percent: Boolean, hidden: Boolean): String {
+    if (values.size < 2) return "Gráfico sem dados suficientes"
+    if (hidden && !percent) return "Gráfico com valores ocultos"
+    fun f(v: Double) = if (percent) fmtPlain(Math.round(v * 10) / 10.0) + "%" else formatBRL(v)
+    val first = values.first(); val last = values.last()
+    val trend = when { last > first * 1.001 + 1e-9 -> "subiu"; last < first * 0.999 - 1e-9 -> "caiu"; else -> "ficou estável" }
+    return "Gráfico de linha com ${values.size} pontos: começa em ${f(first)}, termina em ${f(last)} ($trend). Mínimo ${f(values.min())}, máximo ${f(values.max())}."
 }

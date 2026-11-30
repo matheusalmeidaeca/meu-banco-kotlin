@@ -305,7 +305,7 @@ private fun EvolutionCards(s: AppState) {
         if (ser.size >= 2) {
             val pct = investedPercent(ser)
             ChipRow(listOf("0" to "Valor (R$)", "1" to "Variação (%)"), if (asPct) "1" else "0") { asPct = it == "1" }
-            LineChart(if (asPct) pct else ser.map { it.value }, color = P.green)
+            LineChart(if (asPct) pct else ser.map { it.value }, color = P.green, percent = asPct)
             val d = cur - ser.first().value
             Muted("${formatMonthLabel(ser.first().ym)} → ${formatMonthLabel(ser.last().ym)}")
             Txt("${if (pct.last() >= 0) "+" else ""}${fmtPlain(pct.last())}% (${if (d >= 0) "+" else ""}${formatBRL(d)}) no período", bold = true, color = if (d >= 0) P.green else P.red)

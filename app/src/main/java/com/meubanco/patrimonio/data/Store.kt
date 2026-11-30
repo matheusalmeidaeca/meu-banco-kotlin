@@ -75,6 +75,16 @@ object Store {
         }
     }
 
+    /**
+     * Anota que um backup deu certo. Não passa por mutate/commit: isso agendaria outro envio ao Drive
+     * (um ciclo sem fim) e encheria o "desfazer". Só grava o arquivo e redesenha a tela.
+     */
+    fun markBackedUp(iso: String = java.time.Instant.ofEpochMilli(AppClock.nowMs()).toString()) {
+        state.lastBackupAt = iso
+        rev++
+        scope.launch { writeNow() }
+    }
+
     fun writeNow() {
         val f = file ?: return
         try {
