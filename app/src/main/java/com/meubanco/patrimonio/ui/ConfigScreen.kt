@@ -166,18 +166,8 @@ fun ConfigScreen() {
                 scope.launch { val ok = MarketApi.fetchCdi(Store.state); Store.commit(); cdiLoading = false; Ui.show(if (ok) "CDI atualizado" else "Sem resposta agora") }
             }
         }
-        val octx = androidx.compose.ui.platform.LocalContext.current
-        var owner by remember { mutableStateOf(com.meubanco.patrimonio.data.BankNotif.ownerMode(octx)) }
-        Section("🔗 Modo dono (Meu Pluggy)") {
-            SwitchRow("Ativar \"Contas conectadas\" (uso pessoal)", owner) { owner = it; com.meubanco.patrimonio.data.BankNotif.setOwnerMode(octx, it) }
-            Muted("Lê suas contas pelo Meu Pluggy com suas próprias chaves e IDs. Fica desligado para as outras pessoas.")
-        }
-        if (owner) ExpandCard("🔗 Contas conectadas", open = Ui.pluggyResult != null || Ui.pendingItem != null, openKey = Ui.pluggyResult) { ReaisScreen() }
-        ExpandCard("🧾 Resumo para o IR") { IrScreen() }
-        ExpandCard("💡 Aprender & ajuda") { AprenderScreen { t -> Store.mutate { it.activeMainTab = t } } }
         Section("🔔 Avisos") {
             SwitchRow("Fatura do cartão", s.settings.notifyCard) { Store.mutate { st -> st.settings.notifyCard = it } }
-            SwitchRow("Resumo semanal (domingo)", s.settings.notifyWeekly) { Store.mutate { st -> st.settings.notifyWeekly = it } }
             SwitchRow("Orçamento por categoria", s.settings.notifyBudget) { Store.mutate { st -> st.settings.notifyBudget = it } }
             SwitchRow("Parcelas de dívidas", s.settings.notifyDebt) { Store.mutate { st -> st.settings.notifyDebt = it } }
             NumField(s.settings.notifyCardDays.toDouble(), { Store.mutate { st -> st.settings.notifyCardDays = (it ?: 3.0).toInt() } }, "Avisar fatura X dias antes", decimals = false)
@@ -188,9 +178,6 @@ fun ConfigScreen() {
         Section("🎨 Aparência") {
             ChipRow(listOf("dark" to "Escuro", "light" to "Claro", "auto" to "Automático"), s.settings.theme) { Store.mutate { st -> st.settings.theme = it } }
             ChipRow(listOf("normal" to "Normal", "grande" to "Grande", "xgrande" to "Maior"), s.settings.fontSize) { Store.mutate { st -> st.settings.fontSize = it } }
-            val fxCtx = androidx.compose.ui.platform.LocalContext.current
-            var fx by remember { mutableStateOf(Fx.userOn(fxCtx)) }
-            SwitchRow("Animações e transições entre telas (reabra o app para aplicar)", fx) { fx = it; Fx.setUserOn(fxCtx, it) }
             SwitchRow("Alto contraste", s.settings.highContrast) { Store.mutate { st -> st.settings.highContrast = it } }
             SwitchRow("Vibração", s.settings.hapticEnabled) { Store.mutate { st -> st.settings.hapticEnabled = it } }
             SwitchRow("Assistente (dicas)", s.settings.assistantEnabled) { Store.mutate { st -> st.settings.assistantEnabled = it } }

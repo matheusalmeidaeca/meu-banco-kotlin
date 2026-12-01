@@ -53,23 +53,8 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); handleIntent(intent) }
     private fun handleIntent(i: android.content.Intent?) {
         if (i?.action == com.meubanco.patrimonio.widget.BalanceWidget.ACTION_QUICK_SPEND) Ui.quickSpend = true
-        if (i?.action == android.content.Intent.ACTION_SEND && i.type == "text/plain") {
-            val txt = i.getStringExtra(android.content.Intent.EXTRA_TEXT) ?: ""
-            if (txt.isNotBlank()) { Ui.sharedText = txt; Ui.smartOpenTick++; Store.mutate { it.activeMainTab = "conta" } }
-        }
-        if (i?.action == android.content.Intent.ACTION_SEND && i.type != "text/plain") {
-            @Suppress("DEPRECATION") val uri = i.getParcelableExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM)
-            if (uri != null) {
-                val txt = try {
-                    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
-                    val u = String(bytes, Charsets.UTF_8); if (u.contains('\uFFFD')) String(bytes, Charsets.ISO_8859_1) else u
-                } catch (e: Exception) { "" }
-                if (txt.isNotBlank()) { Ui.sharedStatement = txt; Ui.importOpenTick++; Store.mutate { it.activeMainTab = "conta" } }
-                else Ui.show("Não consegui abrir esse arquivo.")
-            }
-        }
         val d = i?.data
-        if (d != null && d.scheme == "admoney" && d.host == "pluggy") { Ui.pluggyResult = d.query ?: "closed=1"; Store.mutate { it.activeMainTab = "config" } }
+        if (d != null && d.scheme == "admoney" && d.host == "pluggy") Ui.pluggyResult = d.query ?: "closed=1"
     }
 
     override fun onPause() { super.onPause(); Store.writeNow() }
