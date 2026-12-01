@@ -10,13 +10,18 @@ fun MaisScreen(goTab: (String) -> Unit, visible: List<String>) {
     val s = state()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         H2("Mais")
+        val undoN = com.meubanco.patrimonio.data.Store.undoCount
+        if (undoN > 0) {
+            var askUndo by remember { mutableStateOf(false) }
+            Card { Txt("↩ Errou alguma coisa?", bold = true); Muted("Desfaça a última alteração feita no app ($undoN disponíveis nesta sessão).")
+                GhostButton("Desfazer última alteração") { askUndo = true } }
+            if (askUndo) Confirm("Voltar o app ao estado de antes da última alteração?", { askUndo = false; Ui.show(if (com.meubanco.patrimonio.data.Store.undoLast()) "Alteração desfeita." else "Nada para desfazer.") }, { askUndo = false }, "Desfazer")
+        }
         listOf(
             Triple("historico", "🧾 Extrato & histórico", "Busca, filtros por mês, PDF e CSV"),
-            Triple("reais", "🔗 Contas conectadas", "Bancos reais via Meu Pluggy (somente leitura)"),
-            Triple("ir", "🧾 Resumo para o IR", "Entradas, dividendos e saldos do ano"),
+            Triple("lab", "🧪 Laboratório", "Saúde financeira, radar, piloto automático e simulações"),
             Triple("ponto", "⏱ Ponto", "Registro de horas e extras (módulo opcional)"),
-            Triple("ajuda", "💡 Aprender & ajuda", "Glossário e proteção contra golpes"),
-            Triple("config", "⚙️ Configurações", "Perfil, segurança, notificações, backup"),
+            Triple("config", "⚙️ Configurações", "Perfil, segurança, avisos, backup, aprender e IR"),
         ).filter { it.first in visible }.forEach { (k, title, desc) ->
             Card(onClick = { goTab(k) }) { Txt(title, bold = true); Muted(desc) }
         }

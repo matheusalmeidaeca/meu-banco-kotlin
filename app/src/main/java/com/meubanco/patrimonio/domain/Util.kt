@@ -141,9 +141,7 @@ val MAIN_TABS = listOf(
     "gastos" to "Gastos",
     "plano" to "Planejamento",
     "ponto" to "Ponto",
-    "ajuda" to "Aprender & ajuda",
     "config" to "Configurações",
-    "reais" to "Contas conectadas",
-    "ir" to "Resumo para o IR",
+    "lab" to "Laboratório",
     "mais" to "Mais",
 )

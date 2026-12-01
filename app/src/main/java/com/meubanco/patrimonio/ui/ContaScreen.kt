@@ -36,7 +36,7 @@ fun ContaScreen(goTab: (String) -> Unit) {
             if (s.fgts.balance > 0) KV("FGTS", money(s.fgts.balance))
         }
 
-        if (s.realAccounts.isNotEmpty()) Card(onClick = { goTab("reais") }) {
+        if (s.realAccounts.isNotEmpty()) Card(onClick = { goTab("config") }) {
             val b = realBalances(s); val m = realMonthSummary(s, AppClock.todayISO().take(7))
             Muted("🔗 Bancos reais (somente leitura)")
             Txt(money(b.cash), style = T.big, bold = true)
@@ -88,6 +88,10 @@ fun ContaScreen(goTab: (String) -> Unit) {
         H2("Metas")
         s.goals.forEach { g -> GoalCard(g) }
         GhostButton("＋ Nova meta", Modifier.fillMaxWidth()) { newGoal = true }
+
+        // ferramentas de lançamento
+        ExpandCard("⚡ Lançamento inteligente", open = Ui.smartOpenTick > 0, openKey = Ui.smartOpenTick) { SmartScreen() }
+        ExpandCard("📥 Importar extrato", open = Ui.importOpenTick > 0, openKey = Ui.importOpenTick) { ImportScreen() }
     }
 
     if (pix != null) PixDialog(pix == "send") { pix = null }
@@ -198,7 +202,7 @@ private fun ReserveCard(r: Reserve) {
     Card {
         H2("📦 ${r.name}")
         Txt(money(r.balance), style = T.title, bold = true)
-        if (r.targetValue > 0) { Progress(r.balance / r.targetValue, P.green); Muted("Alvo ${formatBRL(r.targetValue)}") }
+        if (r.targetValue > 0) { LiquidPot(r.balance / r.targetValue, P.green); Muted("Alvo ${formatBRL(r.targetValue)}") }
         Muted("Aporte mensal ${formatBRL(r.monthlyContribution)} · rendimento acumulado ${formatBRL(r.totalInterest)}")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GhostButton("Guardar", Modifier.weight(1f)) { extra = true }
@@ -237,7 +241,7 @@ private fun GoalCard(g: Goal) {
     Card {
         H2("${GOAL_TYPE_ICON[g.type] ?: "🎯"} ${g.name}" + if (g.completed) " ✅" else "")
         Txt("${money(g.saved)} de ${money(g.target)}", bold = true)
-        Progress(if (g.target > 0) g.saved / g.target else 0.0, P.gold)
+        LiquidPot(if (g.target > 0) g.saved / g.target else 0.0, P.gold)
         val need = goalMonthlyNeeded(g, AppClock.todayISO())
         if (need != null && need > 0) {
             Muted("Para chegar em ${formatMonthLabel(g.deadlineYM!!)} guarde ${formatBRL(need)}/mês")

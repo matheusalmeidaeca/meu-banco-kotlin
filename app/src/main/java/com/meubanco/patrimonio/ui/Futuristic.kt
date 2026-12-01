@@ -57,8 +57,8 @@ fun motionEnabled(): Boolean { val ctx = LocalContext.current; return remember {
 
 /** Troca de tela com deslize, escala e esmaecer. A direção segue a ordem da lista (avançar entra pela direita). */
 @Composable
-fun <T> ScreenTransition(target: T, order: List<T>, modifier: Modifier = Modifier, content: @Composable (T) -> Unit) {
-    if (!motionEnabled()) { content(target); return }
+fun <T> ScreenTransition(target: T, order: List<T>, modifier: Modifier = Modifier, spacing: androidx.compose.ui.unit.Dp = 0.dp, content: @Composable (T) -> Unit) {
+    if (!motionEnabled()) { androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth(), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(spacing)) { content(target) }; return }
     AnimatedContent(
         targetState = target, modifier = modifier, label = "tela",
         transitionSpec = {
@@ -68,7 +68,7 @@ fun <T> ScreenTransition(target: T, order: List<T>, modifier: Modifier = Modifie
                 (slideOutHorizontally(tween(260, easing = FastOutLinearInEasing)) { -it / 9 * dir } + fadeOut(tween(160)) + scaleOut(tween(260), targetScale = 0.97f)) using
                 SizeTransform(clip = false) { _, _ -> snap() }
         },
-    ) { content(it) }
+    ) { androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth(), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(spacing)) { content(it) } }
 }
 
 /** Caixinha líquida: o nível sobe com o saldo e a superfície ondula (respeita o modo sem animações). */
