@@ -269,7 +269,7 @@ fun addShopItem(s: AppState, name: String, category: String, price: Double, qty:
 fun addProductToList(s: AppState, productId: Int): Boolean {
     val p = s.products.find { it.id == productId } ?: return false
     if (p.byWeight) return false // abre a balança na interface
-    val existing = s.shoppingList.find { it.productId == p.id }
+    val existing = s.shoppingList.find { it.productId == p.id && !it.fromUso }
     if (existing != null) existing.quantity = existing.quantity + 1
     else s.shoppingList.add(ShopItem(s.nextShoppingId++, p.name, p.category.ifEmpty { "Geral" }, p.price, 1, false, p.id, p.barcode, p.variant))
     syncShoppingToFoodExpense(s)
@@ -280,7 +280,7 @@ fun addWeighedProduct(s: AppState, productId: Int, kg: Double): Boolean {
     val p = s.products.find { it.id == productId } ?: return false
     if (kg <= 0) return false
     val kgR = Math.round(kg * 1000) / 1000.0
-    val existing = s.shoppingList.find { it.productId == p.id && it.weightKg != null }
+    val existing = s.shoppingList.find { it.productId == p.id && it.weightKg != null && !it.fromUso }
     if (existing != null) {
         existing.weightKg = Math.round(((existing.weightKg ?: 0.0) + kgR) * 1000) / 1000.0
         existing.pricePerKg = p.price
@@ -295,11 +295,11 @@ fun addWeighedProduct(s: AppState, productId: Int, kg: Double): Boolean {
 }
 
 fun changeShopQty(s: AppState, id: Int, delta: Int) {
-    val item = s.shoppingList.find { it.id == id } ?: return
+    val item = s.shoppingList.find { it.id == id && !it.fromUso } ?: return
     item.quantity = Math.max(1, item.quantity + delta)
     syncShoppingToFoodExpense(s)
 }
-fun removeShopItem(s: AppState, id: Int) { s.shoppingList.removeAll { it.id == id }; syncShoppingToFoodExpense(s) }
+fun removeShopItem(s: AppState, id: Int) { s.shoppingList.removeAll { it.id == id && !it.fromUso }; syncShoppingToFoodExpense(s) }
 fun toggleShopItem(s: AppState, id: Int) { s.shoppingList.find { it.id == id }?.let { it.checked = !it.checked } }
 fun resetShoppingChecks(s: AppState) { s.shoppingList.forEach { it.checked = false } }
 

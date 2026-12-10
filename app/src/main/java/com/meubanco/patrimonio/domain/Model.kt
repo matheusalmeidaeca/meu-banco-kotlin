@@ -226,6 +226,7 @@ class ShopItem(
     var variant: String = "",
     var weightKg: Double? = null,
     var pricePerKg: Double? = null,
+    var fromUso: Boolean = false, // v64: gerado pelo gasto por uso / cardápio
 )
 
 @Serializable

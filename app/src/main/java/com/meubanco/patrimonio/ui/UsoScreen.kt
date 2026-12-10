@@ -17,7 +17,7 @@ import com.meubanco.patrimonio.domain.*
 @Composable
 fun UsoSection() {
     var sub by remember { mutableStateOf("cardapio") }
-    ChipRow(listOf("cardapio" to "1 · 🍽 Cardápio", "estoque" to "2 · 📦 Estoque do mês", "resumo" to "3 · 💰 Gasto fixo"), sub) { sub = it }
+    ChipRow(listOf("cardapio" to "1 · 🍽 Cardápio", "estoque" to "2 · 📦 Estoque do mês", "resumo" to "3 · 💰 Resumo"), sub) { sub = it }
     when (sub) {
         "estoque" -> EstoqueView()
         "resumo" -> ResumoView()
@@ -35,7 +35,8 @@ private fun EstoqueView() {
         Muted("Calculado pelo cardápio (quantidade por pessoa × pessoas × vezes na semana) e pelo uso fora dele.")
         KV("Produtos", money(itens.sumOf { monthCost(s, it) }))
         if (menuFlatMonthly(s) > 0) KV("Itens avulsos do cardápio", money(menuFlatMonthly(s)))
-        KV("Vai para os gastos fixos", money(usoTotalMonthly(s)), P.red)
+        KV("Vai para a lista de compras", money(usoListValue(s)), P.red)
+        Muted("Na lista entram embalagens inteiras; o total da lista vai para o gasto fixo \"Alimentação\".")
     }
     itens.forEach { p ->
         val u = puUnit(p); val packs = packsNeeded(s, p)
@@ -69,7 +70,8 @@ private fun ResumoView() {
         KV("Por ano", money(dia * 365))
         KV("• do cardápio", money(menuMonthly(s)) + "/mês")
         KV("• fora do cardápio", money(manualDailyCost(s) * DAYS_MONTH) + "/mês")
-        Muted("O valor do mês já está nos Gastos fixos como \"Gastos por uso\".")
+        KV("Na lista de compras (embalagens inteiras)", money(usoListValue(s)) + "/mês")
+        Muted("Tudo entra na Lista de compras, que alimenta o gasto fixo \"Alimentação\".")
     }
     Card {
         H2("Uso fora do cardápio")

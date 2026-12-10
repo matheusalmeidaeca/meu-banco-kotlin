@@ -88,16 +88,41 @@ fun usoTotalMonthly(s: AppState): Double = usoDailyTotal(s) * DAYS_MONTH
 fun isLinkedExpense(s: AppState, id: Int): Boolean =
     id == s.shoppingLinkedExpenseId || id == s.usoLinkedExpenseId || id == s.menuLinkedExpenseId
 
-/** O gasto fixo "Gastos por uso" (inclui o cardápio) acompanha o cálculo. */
+/**
+ * O estoque do mês entra direto na Lista de compras (embalagens inteiras) e o total da lista
+ * alimenta o gasto fixo "Alimentação" — tudo num lugar só, sem gasto fixo separado.
+ */
 fun syncUsoExpenses(s: AppState) {
-    s.menuLinkedExpenseId?.let { id -> s.expenses.removeAll { it.id == id } }
-    s.menuLinkedExpenseId = null
-    val v = round2(usoTotalMonthly(s))
-    val e = s.expenses.find { it.id == s.usoLinkedExpenseId }
-    if (v <= 0.0) { if (e != null) s.expenses.remove(e); s.usoLinkedExpenseId = null; return }
-    if (e != null) { e.amount = v; if (e.name == "Produtos por uso") e.name = "Gastos por uso" }
-    else { val n = Expense(s.nextExpenseId++, "Gastos por uso", v, "Alimentação"); s.expenses.add(n); s.usoLinkedExpenseId = n.id }
+    listOf(s.usoLinkedExpenseId, s.menuLinkedExpenseId).forEach { id -> if (id != null) s.expenses.removeAll { it.id == id } }
+    s.usoLinkedExpenseId = null; s.menuLinkedExpenseId = null
+    syncUsoToShopping(s)
 }
+
+fun syncUsoToShopping(s: AppState) {
+    val old = s.shoppingList.filter { it.fromUso }
+    val checked = old.filter { it.checked }.map { it.productId to it.name }.toSet()
+    s.shoppingList.removeAll { it.fromUso }
+    neededProducts(s).sortedBy { it.name.lowercase() }.forEach { p ->
+        if (p.price <= 0) return@forEach
+        val item = if (p.byWeight) {
+            val kg = Math.max(0.001, Math.round(monthQty(s, p) * 1000) / 1000.0)
+            ShopItem(s.nextShoppingId++, p.name, p.category.ifEmpty { "Geral" }, round2(p.price * kg), 1, false, p.id, p.barcode, p.variant, kg, p.price, true)
+        } else ShopItem(s.nextShoppingId++, p.name, p.category.ifEmpty { "Geral" }, p.price, packsNeeded(s, p), false, p.id, p.barcode, p.variant, null, null, true)
+        item.checked = (item.productId to item.name) in checked
+        s.shoppingList.add(item)
+    }
+    // itens avulsos do cardápio (ex.: pizza): valor do mês
+    s.menuItems.filter { it.productId == null && it.flat > 0 }.groupBy { it.name }.forEach { (name, its) ->
+        val v = round2(its.sumOf { it.flat } / 7.0 * DAYS_MONTH)
+        val item = ShopItem(s.nextShoppingId++, "$name (cardápio)", "Cardápio", v, 1, false, null, "", "", null, null, true)
+        item.checked = (null to item.name) in checked
+        s.shoppingList.add(item)
+    }
+    syncShoppingToFoodExpense(s)
+}
+
+/** Valor que o gasto por uso coloca na lista (embalagens inteiras + avulsos). */
+fun usoListValue(s: AppState): Double = s.shoppingList.filter { it.fromUso }.sumOf { if (it.weightKg != null) it.price else it.price * it.quantity }
 
 /* ---------- ações ---------- */
 fun saveProductUse(s: AppState, p: Product, unit: String, packQty: Double, perUse: Double, uses: Double, period: Int) {
@@ -156,7 +181,7 @@ fun menuShareText(s: AppState): String {
 
 /** v61 → v62: a lista separada de "produtos por uso" vira dados dos Produtos. */
 fun migrateUso(s: AppState) {
-    if (s.usoItems.isEmpty() && s.menuItems.none { it.usoId != null && it.productId == null }) return
+    if (s.usoItems.isEmpty() && s.menuItems.none { it.usoId != null && it.productId == null }) { syncUsoExpenses(s); return }
     val map = mutableMapOf<Int, Int>()
     s.usoItems.forEach { u ->
         var p = s.products.find { it.name.equals(u.name, ignoreCase = true) }

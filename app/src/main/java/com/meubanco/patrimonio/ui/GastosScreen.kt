@@ -50,7 +50,7 @@ private fun FixosSection() {
         var edit by remember { mutableStateOf(false) }
         Card(onClick = { edit = true }) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(Modifier.weight(1f)) { Txt(e.name, bold = true); Muted(e.category + when (e.id) { s.shoppingLinkedExpenseId -> " · ligado à lista de compras"; s.usoLinkedExpenseId -> " · calculado em Por uso (inclui o cardápio)"; else -> "" }) }
+                Column(Modifier.weight(1f)) { Txt(e.name, bold = true); Muted(e.category + when (e.id) { s.shoppingLinkedExpenseId -> " · ligado à lista de compras"; else -> "" }) }
                 Txt(money(e.amount), bold = true)
             }
         }
@@ -146,7 +146,7 @@ private fun ComprasSection() {
         KV("Subtotal", money(sub))
         if (shoppingDiscountFor(s, sub) > 0) KV("Desconto", "− " + money(shoppingDiscountFor(s, sub)), P.green)
         KV("Total", money(shoppingTotal(s)), P.gold)
-        Muted("O total alimenta o gasto fixo \"Alimentação\".")
+        Muted("O total alimenta o gasto fixo \"Alimentação\". Itens do cardápio / por uso entram sozinhos (mude-os em Por uso).")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PrimaryButton("＋ Item", Modifier.weight(1f)) { add = true }
             GhostButton("Produtos", Modifier.weight(1f)) { pick = true }
@@ -174,12 +174,13 @@ private fun ComprasSection() {
                         Text((if (it.weightKg != null) "${fmtPlain(it.weightKg!!)}kg " else "${it.quantity}x ") + it.name + (if (it.variant.isNotBlank()) " (${it.variant})" else ""),
                             color = if (it.checked) P.muted else ink, fontFamily = mono, fontSize = 13.sp,
                             textDecoration = if (it.checked) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
-                        if (it.category.isNotBlank() && it.category != "Geral") Text(it.category, color = P.muted, fontFamily = mono, fontSize = 10.sp)
+                        val tag = listOfNotNull(it.category.takeIf { c -> c.isNotBlank() && c != "Geral" }, if (it.fromUso) "do cardápio / por uso" else null).joinToString(" · ")
+                        if (tag.isNotBlank()) Text(tag, color = P.muted, fontFamily = mono, fontSize = 10.sp)
                     }
                     Text(if (state().settings.hideBalance) "•••" else formatBRL(if (it.weightKg != null) it.price else it.price * it.quantity),
                         color = ink, fontFamily = mono, fontSize = 13.sp)
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                if (!it.fromUso) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                     if (it.weightKg == null) {
                         TextButton({ Store.mutate { st -> changeShopQty(st, it.id, -1) } }) { Text("−", color = P.brand) }
                         TextButton({ Store.mutate { st -> changeShopQty(st, it.id, 1) } }) { Text("+", color = P.brand) }
