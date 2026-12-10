@@ -279,7 +279,7 @@ private fun ProdutosSection() {
     s.products.forEach { p ->
         Card(onClick = { edit = p; isNew = false }) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(Modifier.weight(1f)) { Txt(p.name, bold = true); Muted(p.category + (if (p.brand.isNotBlank()) " · ${p.brand}" else "") + (if (p.stock > 0) " · estoque ${fmtQty(p.stock, puUnit(p))}" else "")) }
+                Column(Modifier.weight(1f)) { Txt(p.name, bold = true); Muted(p.category + (if (p.brand.isNotBlank()) " · ${p.brand}" else "")) }
                 Txt(formatBRL(p.price) + if (p.byWeight) "/kg" else "", bold = true)
             }
         }

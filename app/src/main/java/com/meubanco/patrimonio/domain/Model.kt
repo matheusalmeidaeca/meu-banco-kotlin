@@ -241,7 +241,7 @@ class Product(
     // v62: gasto por uso + estoque simulado (quantidades na unidade do produto)
     var unit: String = "",
     var packQty: Double = 0.0,
-    var stock: Double = 0.0,
+    var stock: Double = 0.0, // reservado (não usado desde a v63)
     var perUse: Double = 0.0,
     var uses: Double = 0.0,
     @Serializable(with = LInt::class) var period: Int = 0,

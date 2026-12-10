@@ -4,9 +4,9 @@ import kotlinx.serialization.Serializable
 
 /*
  * Gastos por uso: usa os itens de "Produtos".
- *  - cada produto tem unidade, quantidade na embalagem, estoque simulado e (opcional) uso fora do cardápio;
- *  - o cardápio semanal é uma engrenagem do gasto por uso: o que ele consome entra no consumo do produto;
- *  - o cardápio só pode usar o que existe no estoque.
+ *  - o cardápio semanal calcula quanto de cada produto é preciso no mês (estoque necessário);
+ *  - o estoque necessário × preço por unidade dá o valor que vai para os gastos fixos;
+ *  - produtos também podem ter uso fora do cardápio (café, detergente…), que soma junto.
  */
 
 /** Legado da v61 (lista separada de produtos por uso). Só é lido na migração. */
@@ -60,11 +60,15 @@ fun menuWeekQty(s: AppState, pid: Int, exceptItemId: Int = -1): Double =
 
 fun dailyQty(s: AppState, p: Product): Double = manualDailyQty(p) + menuWeekQty(s, p.id) / 7.0
 fun productDailyCost(s: AppState, p: Product): Double = dailyQty(s, p) * puUnitCost(p)
-/** Dias que o estoque simulado dura com o consumo atual (null = sem consumo ou sem estoque). */
-fun stockDays(s: AppState, p: Product): Double? { val q = dailyQty(s, p); return if (q > 0 && p.stock > 0) p.stock / q else null }
-fun stockValue(s: AppState): Double = s.products.sumOf { it.stock * puUnitCost(it) }
-/** Quanto do estoque ainda está livre para o cardápio da semana. */
-fun stockFreeForMenu(s: AppState, p: Product, exceptItemId: Int = -1): Double = p.stock - menuWeekQty(s, p.id, exceptItemId)
+/** Estoque necessário no mês (na unidade do produto). */
+fun monthQty(s: AppState, p: Product): Double = dailyQty(s, p) * DAYS_MONTH
+/** Embalagens inteiras a comprar para o mês. */
+fun packsNeeded(s: AppState, p: Product): Int { val q = monthQty(s, p); return if (q <= 0) 0 else Math.ceil(q / puPack(p) - 1e-9).toInt() }
+fun monthCost(s: AppState, p: Product): Double = monthQty(s, p) * puUnitCost(p)
+/** Produtos que entram no estoque do mês. */
+fun neededProducts(s: AppState): List<Product> = s.products.filter { monthQty(s, it) > 0 }
+/** Itens avulsos do cardápio (sem produto), por mês. */
+fun menuFlatMonthly(s: AppState): Double = s.menuItems.filter { it.productId == null }.sumOf { it.flat } / 7.0 * DAYS_MONTH
 
 fun menuItemCost(s: AppState, m: MenuItem): Double {
     val id = m.productId ?: return m.flat
@@ -81,9 +85,6 @@ fun manualDailyCost(s: AppState): Double = s.products.sumOf { manualDailyQty(it)
 fun usoDailyTotal(s: AppState): Double = manualDailyCost(s) + menuWeekCost(s) / 7.0
 fun usoTotalMonthly(s: AppState): Double = usoDailyTotal(s) * DAYS_MONTH
 
-/** Produtos em que o cardápio passou do estoque (ex.: depois de aumentar as pessoas). */
-fun menuOverStock(s: AppState): List<Product> = s.products.filter { menuWeekQty(s, it.id) > it.stock + 1e-9 }
-
 fun isLinkedExpense(s: AppState, id: Int): Boolean =
     id == s.shoppingLinkedExpenseId || id == s.usoLinkedExpenseId || id == s.menuLinkedExpenseId
 
@@ -99,32 +100,16 @@ fun syncUsoExpenses(s: AppState) {
 }
 
 /* ---------- ações ---------- */
-fun saveProductUse(s: AppState, p: Product, unit: String, packQty: Double, stock: Double, perUse: Double, uses: Double, period: Int) {
-    p.unit = unit; p.packQty = packQty; p.stock = Math.max(0.0, stock); p.perUse = Math.max(0.0, perUse); p.uses = Math.max(0.0, uses); p.period = period.coerceIn(0, 3)
+fun saveProductUse(s: AppState, p: Product, unit: String, packQty: Double, perUse: Double, uses: Double, period: Int) {
+    p.unit = unit; p.packQty = packQty; p.perUse = Math.max(0.0, perUse); p.uses = Math.max(0.0, uses); p.period = period.coerceIn(0, 3)
     syncUsoExpenses(s)
 }
 
-fun setStock(s: AppState, pid: Int, stock: Double): Res {
-    val p = s.products.find { it.id == pid } ?: return Res(false, "Produto não encontrado.")
-    val used = menuWeekQty(s, pid)
-    if (stock + 1e-9 < used) return Res(false, "O cardápio já usa ${fmtQty(used, puUnit(p))} por semana. Tire do cardápio antes de baixar o estoque.")
-    p.stock = Math.max(0.0, stock)
-    syncUsoExpenses(s)
-    return Res(true, "")
-}
-
-/** Salva um item do cardápio; produtos só entram se houver estoque suficiente. */
+/** Salva um item do cardápio. */
 fun saveMenuItem(s: AppState, m: MenuItem): Res {
     val pid = m.productId
     if (pid != null) {
         val p = s.products.find { it.id == pid } ?: return Res(false, "Produto não encontrado.")
-        val need = m.qty * s.menuPeople
-        val free = stockFreeForMenu(s, p, m.id)
-        if (need > free + 1e-9) {
-            val u = puUnit(p)
-            return Res(false, if (free <= 0) "Sem ${p.name} no estoque. Aumente o estoque em Por uso › Estoque."
-                else "Estoque insuficiente: sobram ${fmtQty(free, u)} de ${p.name} para a semana.")
-        }
         m.name = p.name
     }
     val i = if (m.id != 0) s.menuItems.indexOfFirst { it.id == m.id } else -1
@@ -136,25 +121,19 @@ fun saveMenuItem(s: AppState, m: MenuItem): Res {
 fun deleteMenuItem(s: AppState, id: Int) { s.menuItems.removeAll { it.id == id }; syncUsoExpenses(s) }
 
 fun setMenuPeople(s: AppState, n: Int): Res {
-    val old = s.menuPeople
     s.menuPeople = n.coerceIn(1, 20)
-    val over = menuOverStock(s)
-    if (over.isNotEmpty()) { s.menuPeople = old; return Res(false, "Não dá: falta estoque de ${over.joinToString { it.name }}.") }
     syncUsoExpenses(s)
     return Res(true, "")
 }
 
-/** Copia o cardápio de um dia para outros (substitui o que havia); para se faltar estoque. */
+/** Copia o cardápio de um dia para outros (substitui o que havia). */
 fun copyMenuDay(s: AppState, from: Int, to: List<Int>): Res {
-    val backup = s.menuItems.toMutableList()
     val src = s.menuItems.filter { it.day == from }
     for (d in to) {
         if (d == from) continue
         s.menuItems.removeAll { it.day == d }
         src.forEach { o -> s.menuItems.add(MenuItem(s.nextMenuId++, d, o.meal, o.productId, o.name, o.qty, o.flat)) }
     }
-    val over = menuOverStock(s)
-    if (over.isNotEmpty()) { s.menuItems = backup; return Res(false, "Falta estoque para copiar: ${over.joinToString { it.name }}.") }
     syncUsoExpenses(s)
     return Res(true, "Cardápio copiado.")
 }
@@ -188,8 +167,6 @@ fun migrateUso(s: AppState) {
     }
     s.menuItems.forEach { m -> if (m.productId == null && m.usoId != null) m.productId = map[m.usoId!!]; m.usoId = null }
     s.menuItems.removeAll { it.productId == null && it.flat == 0.0 && it.qty > 0 }
-    // o que o cardápio já usava vira estoque, para nada ficar bloqueado
-    s.products.forEach { p -> val w = menuWeekQty(s, p.id); if (w > p.stock) p.stock = w }
     s.usoItems.clear()
     syncUsoExpenses(s)
 }
