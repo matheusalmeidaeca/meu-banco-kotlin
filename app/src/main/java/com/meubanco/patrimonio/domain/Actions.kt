@@ -332,6 +332,8 @@ fun saveProduct(s: AppState, editId: Int?, data: Product): Product {
         if (p != null) {
             p.name = data.name; p.category = data.category; p.price = data.price; p.barcode = data.barcode
             p.brand = data.brand; p.variant = data.variant; p.byWeight = data.byWeight
+            s.menuItems.filter { it.productId == p.id }.forEach { it.name = p.name }
+            syncUsoExpenses(s)
             return p
         }
     }
@@ -340,7 +342,7 @@ fun saveProduct(s: AppState, editId: Int?, data: Product): Product {
     return data
 }
 
-fun deleteProduct(s: AppState, id: Int) { s.products.removeAll { it.id == id } }
+fun deleteProduct(s: AppState, id: Int) { s.products.removeAll { it.id == id }; s.menuItems.removeAll { it.productId == id }; syncUsoExpenses(s) }
 
 /* ---------- Ponto / domingos ---------- */
 fun isoIsSunday(iso: String) = isoToDate(iso).jsDay() == 0

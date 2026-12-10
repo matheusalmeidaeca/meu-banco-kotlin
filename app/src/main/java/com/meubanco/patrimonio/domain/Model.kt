@@ -238,6 +238,13 @@ class Product(
     var brand: String = "",
     var variant: String = "",
     var byWeight: Boolean = false,
+    // v62: gasto por uso + estoque simulado (quantidades na unidade do produto)
+    var unit: String = "",
+    var packQty: Double = 0.0,
+    var stock: Double = 0.0,
+    var perUse: Double = 0.0,
+    var uses: Double = 0.0,
+    @Serializable(with = LInt::class) var period: Int = 0,
 )
 
 @Serializable

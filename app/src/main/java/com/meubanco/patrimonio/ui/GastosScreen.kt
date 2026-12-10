@@ -22,7 +22,7 @@ fun GastosScreen() {
     val s = state()
     var sub by remember { mutableStateOf("fixos") }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ChipRow(listOf("fixos" to "Gastos fixos", "livre" to "Gasto livre", "orcamento" to "Orçamento", "assinaturas" to "Assinaturas", "uso" to "Por uso", "cardapio" to "Cardápio", "compras" to "Lista de compras", "dividir" to "Dividir contas", "produtos" to "Produtos"), sub) { sub = it }
+        ChipRow(listOf("fixos" to "Gastos fixos", "livre" to "Gasto livre", "orcamento" to "Orçamento", "assinaturas" to "Assinaturas", "uso" to "Por uso", "compras" to "Lista de compras", "dividir" to "Dividir contas", "produtos" to "Produtos"), sub) { sub = it }
         when (sub) {
             "fixos" -> FixosSection()
             "livre" -> LivreSection()
@@ -31,7 +31,6 @@ fun GastosScreen() {
             "assinaturas" -> AssinaturasBlock()
             "compras" -> ComprasSection()
             "uso" -> UsoSection()
-            "cardapio" -> CardapioSection()
             else -> ProdutosSection()
         }
     }
@@ -51,7 +50,7 @@ private fun FixosSection() {
         var edit by remember { mutableStateOf(false) }
         Card(onClick = { edit = true }) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(Modifier.weight(1f)) { Txt(e.name, bold = true); Muted(e.category + when (e.id) { s.shoppingLinkedExpenseId -> " · ligado à lista de compras"; s.usoLinkedExpenseId -> " · calculado em Por uso"; s.menuLinkedExpenseId -> " · calculado no Cardápio"; else -> "" }) }
+                Column(Modifier.weight(1f)) { Txt(e.name, bold = true); Muted(e.category + when (e.id) { s.shoppingLinkedExpenseId -> " · ligado à lista de compras"; s.usoLinkedExpenseId -> " · calculado em Por uso (inclui o cardápio)"; else -> "" }) }
                 Txt(money(e.amount), bold = true)
             }
         }
@@ -62,7 +61,7 @@ private fun FixosSection() {
             }) {
                 Field(name, { name = it }, "Nome")
                 if (!isLinkedExpense(s, e.id)) NumField(amt, { amt = it }, "Valor mensal", suffix = "R$")
-                else Muted(if (e.id == s.shoppingLinkedExpenseId) "O valor vem da sua lista de compras." else "O valor é calculado automaticamente (Por uso / Cardápio).")
+                else Muted(if (e.id == s.shoppingLinkedExpenseId) "O valor vem da sua lista de compras." else "O valor é calculado em Por uso (consumo + cardápio).")
                 ChipRow(EXPENSE_CATEGORIES.map { it to it }, cat) { cat = it }
                 if (!isLinkedExpense(s, e.id)) GhostButton("Excluir gasto", danger = true) { Store.mutate { removeExpense(it, e.id) }; edit = false }
             }
@@ -271,7 +270,7 @@ private fun ProdutosSection() {
     var isNew by remember { mutableStateOf(false) }
     Card {
         H2("Produtos cadastrados")
-        Muted("Seu catálogo de preços — use na lista de compras.")
+        Muted("Seu catálogo de preços — usado na lista de compras, no gasto por uso e no cardápio.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PrimaryButton("＋ Produto", Modifier.weight(1f)) { edit = Product(); isNew = true }
             GhostButton("Produtos comuns", Modifier.weight(1f)) { Store.mutate { seedCommonProducts(it) } }
@@ -280,24 +279,10 @@ private fun ProdutosSection() {
     s.products.forEach { p ->
         Card(onClick = { edit = p; isNew = false }) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(Modifier.weight(1f)) { Txt(p.name, bold = true); Muted(p.category + if (p.brand.isNotBlank()) " · ${p.brand}" else "") }
+                Column(Modifier.weight(1f)) { Txt(p.name, bold = true); Muted(p.category + (if (p.brand.isNotBlank()) " · ${p.brand}" else "") + (if (p.stock > 0) " · estoque ${fmtQty(p.stock, puUnit(p))}" else "")) }
                 Txt(formatBRL(p.price) + if (p.byWeight) "/kg" else "", bold = true)
             }
         }
     }
-    edit?.let { p ->
-        var name by remember { mutableStateOf(p.name) }; var price by remember { mutableStateOf<Double?>(p.price) }
-        var cat by remember { mutableStateOf(p.category) }; var kg by remember { mutableStateOf(p.byWeight) }
-        var brand by remember { mutableStateOf(p.brand) }; var code by remember { mutableStateOf(p.barcode) }
-        FormDialog(if (isNew) "Novo produto" else "Editar produto", { edit = null }, "Salvar", {
-            if (name.isBlank()) false else {
-                Store.mutate { saveProduct(it, if (isNew) null else p.id, Product(p.id, name.trim(), cat.ifBlank { "Geral" }, price ?: 0.0, code.trim(), brand.trim(), p.variant, kg)) }; true
-            }
-        }) {
-            Field(name, { name = it }, "Nome"); NumField(price, { price = it }, if (kg) "Preço por kg" else "Preço", suffix = "R$")
-            Field(cat, { cat = it }, "Categoria"); Field(brand, { brand = it }, "Marca"); Field(code, { code = it }, "Código de barras")
-            SwitchRow("Vendido por peso (kg)", kg) { kg = it }
-            if (!isNew) GhostButton("Excluir produto", danger = true) { Store.mutate { deleteProduct(it, p.id) }; edit = null }
-        }
-    }
+    edit?.let { p -> ProductUseDialog(p) { edit = null } }
 }

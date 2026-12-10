@@ -67,6 +67,7 @@ fun migrate(m: AppState) {
         }
     }
     syncShoppingToFoodExpense(m)
+    migrateUso(m)
 
     m.assets.forEach { if (it.costBasis == null) it.costBasis = round2(it.quantity * it.price) }
     if (m.products.isNotEmpty()) m.nextProductId = Math.max(m.nextProductId, m.products.maxOf { it.id } + 1)
