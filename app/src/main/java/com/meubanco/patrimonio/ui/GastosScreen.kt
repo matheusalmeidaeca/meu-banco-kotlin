@@ -22,7 +22,7 @@ fun GastosScreen() {
     val s = state()
     var sub by remember { mutableStateOf("fixos") }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ChipRow(listOf("fixos" to "Gastos fixos", "livre" to "Gasto livre", "orcamento" to "Orçamento", "assinaturas" to "Assinaturas", "compras" to "Lista de compras", "dividir" to "Dividir contas", "produtos" to "Produtos"), sub) { sub = it }
+        ChipRow(listOf("fixos" to "Gastos fixos", "livre" to "Gasto livre", "orcamento" to "Orçamento", "assinaturas" to "Assinaturas", "uso" to "Por uso", "cardapio" to "Cardápio", "compras" to "Lista de compras", "dividir" to "Dividir contas", "produtos" to "Produtos"), sub) { sub = it }
         when (sub) {
             "fixos" -> FixosSection()
             "livre" -> LivreSection()
@@ -30,6 +30,8 @@ fun GastosScreen() {
             "orcamento" -> OrcamentoBlock()
             "assinaturas" -> AssinaturasBlock()
             "compras" -> ComprasSection()
+            "uso" -> UsoSection()
+            "cardapio" -> CardapioSection()
             else -> ProdutosSection()
         }
     }
@@ -49,7 +51,7 @@ private fun FixosSection() {
         var edit by remember { mutableStateOf(false) }
         Card(onClick = { edit = true }) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(Modifier.weight(1f)) { Txt(e.name, bold = true); Muted(e.category + if (e.id == s.shoppingLinkedExpenseId) " · ligado à lista de compras" else "") }
+                Column(Modifier.weight(1f)) { Txt(e.name, bold = true); Muted(e.category + when (e.id) { s.shoppingLinkedExpenseId -> " · ligado à lista de compras"; s.usoLinkedExpenseId -> " · calculado em Por uso"; s.menuLinkedExpenseId -> " · calculado no Cardápio"; else -> "" }) }
                 Txt(money(e.amount), bold = true)
             }
         }
@@ -59,10 +61,10 @@ private fun FixosSection() {
                 Store.mutate { e.name = name.ifBlank { e.name }; e.amount = amt ?: 0.0; e.category = cat }; true
             }) {
                 Field(name, { name = it }, "Nome")
-                if (e.id != s.shoppingLinkedExpenseId) NumField(amt, { amt = it }, "Valor mensal", suffix = "R$")
-                else Muted("O valor vem da sua lista de compras.")
+                if (!isLinkedExpense(s, e.id)) NumField(amt, { amt = it }, "Valor mensal", suffix = "R$")
+                else Muted(if (e.id == s.shoppingLinkedExpenseId) "O valor vem da sua lista de compras." else "O valor é calculado automaticamente (Por uso / Cardápio).")
                 ChipRow(EXPENSE_CATEGORIES.map { it to it }, cat) { cat = it }
-                if (e.id != s.shoppingLinkedExpenseId) GhostButton("Excluir gasto", danger = true) { Store.mutate { removeExpense(it, e.id) }; edit = false }
+                if (!isLinkedExpense(s, e.id)) GhostButton("Excluir gasto", danger = true) { Store.mutate { removeExpense(it, e.id) }; edit = false }
             }
         }
     }

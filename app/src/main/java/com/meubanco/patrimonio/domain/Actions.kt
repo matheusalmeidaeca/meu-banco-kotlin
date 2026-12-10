@@ -424,7 +424,7 @@ fun newOnboardingDraft(s: AppState) = OnboardingDraft(
     secondaryPayDay = s.secondaryIncome.payDay,
     hasCard = s.card.enabled,
     cardLimit = s.card.limit,
-    expenses = s.expenses.filter { it.id != s.shoppingLinkedExpenseId }.map { ObExpense(it.name, it.amount, it.category) }.toMutableList(),
+    expenses = s.expenses.filter { !isLinkedExpense(s, it.id) }.map { ObExpense(it.name, it.amount, it.category) }.toMutableList(),
     cash = s.cash,
 )
 
@@ -474,7 +474,7 @@ fun finishOnboarding(s: AppState, d: OnboardingDraft) {
     if (d.hasCard) s.card.limit = d.cardLimit
 
     val keepNames = if (d.wantExpenses) d.expenses.map { it.name } else emptyList()
-    s.expenses = s.expenses.filter { it.id == s.shoppingLinkedExpenseId || keepNames.contains(it.name) }.toMutableList()
+    s.expenses = s.expenses.filter { isLinkedExpense(s, it.id) || keepNames.contains(it.name) }.toMutableList()
     if (d.wantExpenses) {
         d.expenses.forEach { edited ->
             val target = s.expenses.find { it.name == edited.name }

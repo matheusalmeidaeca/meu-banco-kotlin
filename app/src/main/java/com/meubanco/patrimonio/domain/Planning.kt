@@ -217,7 +217,7 @@ fun shoppingShareText(s: AppState): String {
 class Step(val label: String, val done: Boolean, val tab: String)
 
 fun firstSteps(s: AppState): List<Step> = listOf(
-    Step("Cadastrar seus gastos fixos", s.expenses.any { it.amount > 0 && it.id != s.shoppingLinkedExpenseId }, "gastos"),
+    Step("Cadastrar seus gastos fixos", s.expenses.any { it.amount > 0 && !isLinkedExpense(s, it.id) }, "gastos"),
     Step("Guardar algo em uma caixinha", s.reserves.any { it.balance > 0 }, "conta"),
     Step("Definir um teto de orçamento", s.budgets.any { it.value > 0 }, "plano"),
     Step("Registrar um gasto livre", s.history.any { it.type == "gastolivre" }, "gastos"),

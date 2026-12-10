@@ -429,6 +429,14 @@ class AppState(
     var sharedBills: MutableList<SharedBill> = mutableListOf(),
     var nextSharedId: Int = 1,
     var partnerName: String = "Parceiro(a)",
+    // ---- v61: gastos por uso + cardápio semanal ----
+    var usoItems: MutableList<UsoItem> = mutableListOf(),
+    var nextUsoId: Int = 1,
+    var menuItems: MutableList<MenuItem> = mutableListOf(),
+    var nextMenuId: Int = 1,
+    @Serializable(with = LInt::class) var menuPeople: Int = 1,
+    var usoLinkedExpenseId: Int? = null,
+    var menuLinkedExpenseId: Int? = null,
     // ---- v56: contas reais (Pluggy / Meu Pluggy), somente leitura ----
     var realAccounts: MutableList<RealAccount> = mutableListOf(),
     var realTx: MutableList<RealTx> = mutableListOf(),
