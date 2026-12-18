@@ -171,7 +171,48 @@ fun usoListValue(s: AppState): Double = s.shoppingList.filter { it.fromUso }.sum
 /* ---------- ações ---------- */
 fun saveProductUse(s: AppState, p: Product, unit: String, packQty: Double, perUse: Double, uses: Double, period: Int) {
     p.unit = unit; p.packQty = packQty; p.perUse = Math.max(0.0, perUse); p.uses = Math.max(0.0, uses); p.period = period.coerceIn(0, 3)
+    fixPackUnit(s, p)
     syncUsoExpenses(s)
+}
+
+/**
+ * v68: "0,500 g" quase sempre quer dizer 0,5 kg (500 g). Embalagem em g/ml com menos de 10 vira kg/L,
+ * e as quantidades já guardadas em g/ml (cardápio, uso, estoque) são convertidas junto.
+ * Sem isso o custo por grama saía 1.000 vezes maior.
+ */
+fun fixPackUnit(s: AppState, p: Product): Boolean {
+    if (p.byWeight || p.packQty <= 0 || p.packQty >= 10) return false
+    val big = when (p.unit) { "g" -> "kg"; "ml" -> "L"; else -> return false }
+    p.unit = big
+    p.perUse /= 1000.0
+    p.homeQty /= 1000.0
+    s.menuItems.filter { it.productId == p.id }.forEach { it.qty /= 1000.0 }
+    return true
+}
+
+/** Pacote com peso ou volume (macarrão 1 un = 0,25 kg): o estoque é contado em unidades. */
+fun countsInPacks(p: Product): Boolean = !p.byWeight && p.packQty > 0 && puUnit(p) != "un"
+fun fmtUn(v: Double): String { val r = Math.round(v * 100.0) / 100.0; return (if (r == Math.floor(r)) r.toLong().toString() else r.toString().replace('.', ',')) + " un" }
+/** Quantidade em casa do jeito que se conta: "4,5 un (1,125 kg)", ou só "1,8 kg" / "12 un". */
+fun fmtStock(p: Product, q: Double): String {
+    val u = puUnit(p)
+    if (!countsInPacks(p)) return fmtQty(q, u)
+    val big = if (u == "g" || u == "ml") (if (u == "g") "kg" else "L") else u
+    val inBig = if (u == "g" || u == "ml") q / 1000.0 else q
+    val r = Math.round(inBig * 1000.0) / 1000.0
+    return fmtUn(q / puPack(p)) + " (" + (if (r == Math.floor(r)) r.toLong().toString() else r.toString().replace('.', ',')) + " " + big + ")"
+}
+
+/** Preço por kg, por litro ou por unidade, para conferir se o cadastro faz sentido. */
+fun unitPriceLabel(p: Product): String {
+    if (p.price <= 0) return ""
+    val u = puUnit(p); val per = puUnitCost(p)
+    return when (u) {
+        "g" -> formatBRL(per * 1000) + "/kg"
+        "ml" -> formatBRL(per * 1000) + "/L"
+        "kg", "L" -> formatBRL(per) + "/" + u
+        else -> formatBRL(per) + "/un"
+    }
 }
 
 /** Salva um item do cardápio. */

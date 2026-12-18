@@ -299,7 +299,7 @@ private fun ProdutosSection() {
         Card(onClick = { edit = p; isNew = false }) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(Modifier.weight(1f)) { Txt(p.name, bold = true); Muted(p.category + (if (p.brand.isNotBlank()) " · ${p.brand}" else "")) }
-                Txt(formatBRL(p.price) + if (p.byWeight) "/kg" else "", bold = true)
+                Column(horizontalAlignment = Alignment.End) { Txt(formatBRL(p.price) + if (p.byWeight) "/kg" else "", bold = true); if (!p.byWeight && p.packQty > 0) Muted(fmtQty(p.packQty, puUnit(p)) + " · " + unitPriceLabel(p)) }
             }
         }
     }

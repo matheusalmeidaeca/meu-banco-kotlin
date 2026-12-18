@@ -68,6 +68,7 @@ fun migrate(m: AppState) {
     }
     syncShoppingToFoodExpense(m)
     migrateUso(m)
+    if (m.products.map { fixPackUnit(m, it) }.any { it }) syncUsoExpenses(m)
     // v65: sem simulação de salário — guarda um líquido aproximado só para projeções
     if (m.income.incomeType == "empregado" && m.income.expectedNet <= 0.0 && m.income.baseSalary > 0) {
         val inss = computeINSS(m.income.baseSalary)

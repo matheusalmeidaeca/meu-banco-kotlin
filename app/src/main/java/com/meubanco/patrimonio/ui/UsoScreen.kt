@@ -55,7 +55,7 @@ private fun EstoqueView() {
         Card(onClick = { stockOf = p }) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Txt(p.name, bold = true, modifier = Modifier.weight(1f))
-                Txt(if (now > 0) "~" + fmtQty(now, u) else "acabou", bold = true, color = if (now <= 0) P.red else P.text)
+                Txt(if (now > 0) "~" + fmtStock(p, now) else "acabou", bold = true, color = if (now <= 0) P.red else P.text)
             }
             if (left != null) Txt(durTxt(left), style = T.small, color = if (left < 7) P.red else if (left < 15) P.gold else P.green)
             Muted("Mês precisa ${fmtQty(monthQty(s, p), u)}" + (if (p.homeCheckedISO != null) " · conferido em ${formatSimDate(p.homeCheckedISO!!)}" else ""))
@@ -71,7 +71,7 @@ private fun EstoqueView() {
     if (pick) Sheet("Qual produto?", { pick = false }) {
         s.products.sortedBy { it.name.lowercase() }.forEach { p ->
             Row(Modifier.fillMaxWidth().clickable { pick = false; stockOf = p }.padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Txt(p.name); Muted(if (p.homeQty > 0) fmtQty(homeNow(s, p), puUnit(p)) else "")
+                Txt(p.name); Muted(if (p.homeQty > 0) fmtStock(p, homeNow(s, p)) else "")
             }
         }
         GhostButton("＋ Novo produto") { pick = false; edit = Product() }
@@ -84,11 +84,12 @@ private fun EstoqueView() {
 @Composable
 private fun HomeStockDialog(p: Product, close: () -> Unit) {
     val s = state(); val u = puUnit(p)
-    var qty by remember { mutableStateOf<Double?>(homeNow(s, p).takeIf { it > 0 }) }
+    val f = if (countsInPacks(p)) puPack(p) else 1.0
+    var qty by remember { mutableStateOf<Double?>((homeNow(s, p) / f).takeIf { it > 0 }?.let { Math.round(it * 100) / 100.0 }) }
     var edit by remember { mutableStateOf(false) }
-    FormDialog("Em casa: ${p.name}", close, "Salvar", { handle(Store.mutate { setHomeStock(it, p.id, qty ?: 0.0) }) }) {
-        NumField(qty, { qty = it }, "Quanto tem agora", suffix = u)
-        if (!p.byWeight && p.packQty > 0) Muted("1 embalagem = ${fmtQty(p.packQty, u)}")
+    FormDialog("Em casa: ${p.name}", close, "Salvar", { handle(Store.mutate { setHomeStock(it, p.id, (qty ?: 0.0) * f) }) }) {
+        NumField(qty, { qty = it }, if (countsInPacks(p)) "Quantas unidades tem (pode ser 4,5)" else "Quanto tem agora", suffix = if (countsInPacks(p)) "un" else u)
+        if (countsInPacks(p)) Muted("1 un = ${fmtQty(p.packQty, u)}" + ((qty ?: 0.0).takeIf { it > 0 }?.let { " · total ${fmtStock(p, it * f)}" } ?: ""))
         if (!p.byWeight && p.packQty <= 0) Txt("Informe o tamanho da embalagem para calcular a compra.", color = P.gold, style = T.small)
         dailyQty(s, p).takeIf { it > 0 }?.let { Muted("Consumo: ${fmtQty(it * 7, u)} por semana") }
         GhostButton("Editar produto (preço, embalagem, uso)") { edit = true }
@@ -100,14 +101,15 @@ private fun HomeStockDialog(p: Product, close: () -> Unit) {
 @Composable
 private fun StockCheckDialog(items: List<Product>, close: () -> Unit) {
     val s = state()
-    val vals = remember { mutableStateMapOf<Int, Double?>().apply { items.forEach { put(it.id, round2(homeNow(s, it) * 1000) / 1000.0) } } }
+    fun f(p: Product) = if (countsInPacks(p)) puPack(p) else 1.0
+    val vals = remember { mutableStateMapOf<Int, Double?>().apply { items.forEach { put(it.id, Math.round(homeNow(s, it) / f(it) * 100) / 100.0) } } }
     FormDialog("Verificar estoque", close, "Salvar contagem", {
-        Store.mutate { st -> items.forEach { p -> setHomeStock(st, p.id, vals[p.id] ?: 0.0) } }
+        Store.mutate { st -> items.forEach { p -> setHomeStock(st, p.id, (vals[p.id] ?: 0.0) * f(p)) } }
         Ui.show("Estoque conferido", "${items.size} produto(s)"); true
     }) {
         Muted("Confira cada item e corrija o que for diferente. O que você salvar vira a contagem de hoje.")
         items.sortedBy { it.name.lowercase() }.forEach { p ->
-            NumField(vals[p.id], { vals[p.id] = it }, p.name, suffix = puUnit(p))
+            NumField(vals[p.id], { vals[p.id] = it }, p.name + if (countsInPacks(p)) " (1 un = ${fmtQty(p.packQty, puUnit(p))})" else "", suffix = if (countsInPacks(p)) "un" else puUnit(p))
         }
     }
 }
@@ -132,7 +134,7 @@ private fun LimpezaView() {
                 Txt(p.name, bold = true, modifier = Modifier.weight(1f)); Txt(money(m * puUnitCost(p) * DAYS_MONTH) + "/mês", bold = true)
             }
             Muted(if (m > 0) "Usa ${fmtQty(m * 7, u)} por semana" else "Sem uso informado: toque para dizer quanto usa")
-            homeDaysLeft(s, p)?.let { Muted("Em casa ~${fmtQty(homeNow(s, p), u)} · ${durTxt(it)}") }
+            homeDaysLeft(s, p)?.let { Muted("Em casa ~${fmtStock(p, homeNow(s, p))} · ${durTxt(it)}") }
         }
     }
     if (itens.isEmpty()) Muted("Nenhum produto de limpeza ainda.")
@@ -172,28 +174,30 @@ private fun ResumoView() {
 
 @Composable
 fun ProductUseDialog(p: Product, close: () -> Unit) {
-    val s = state()
     val isNew = p.id == 0
     var name by remember { mutableStateOf(p.name) }
     var price by remember { mutableStateOf<Double?>(if (isNew) null else p.price) }
     var cat by remember { mutableStateOf(p.category) }
-    var kg by remember { mutableStateOf(p.byWeight) }
     var brand by remember { mutableStateOf(p.brand) }
     var code by remember { mutableStateOf(p.barcode) }
-    var unit by remember { mutableStateOf(p.unit.ifBlank { "un" }) }
+    // como é vendido: pacote (1 un = 0,25 kg), granel (kg = kg) ou unidade (un = un)
+    var mode by remember { mutableStateOf(when { p.byWeight -> "granel"; p.unit == "un" || (p.unit.isBlank() && !isNew) -> "unidade"; else -> "pacote" }) }
+    var unit by remember { mutableStateOf(p.unit.takeIf { it in listOf("kg", "g", "L", "ml") } ?: "kg") }
     var pack by remember { mutableStateOf<Double?>(if (p.packQty > 0) p.packQty else null) }
     var perUse by remember { mutableStateOf<Double?>(if (p.perUse > 0) p.perUse * smallFactor(puUnit(p)) else null) }
     var uses by remember { mutableStateOf<Double?>(if (p.uses > 0) p.uses else null) }
     var period by remember { mutableStateOf(p.period.toString()) }
-    val u = if (kg) "kg" else unit
+    val kg = mode == "granel"
+    val u = when (mode) { "granel" -> "kg"; "unidade" -> "un"; else -> unit }
     FormDialog(if (isNew) "Novo produto" else "Editar produto", close, "Salvar", {
         when {
             name.isBlank() -> { Ui.show("Informe o nome."); false }
+            mode == "pacote" && (pack ?: 0.0) <= 0 -> { Ui.show("Informe quanto tem em 1 pacote."); false }
             else -> {
                 Store.mutate { st ->
                     val saved = saveProduct(st, if (isNew) null else p.id,
                         Product(p.id, name.trim(), cat.ifBlank { "Geral" }, price ?: 0.0, code.trim(), brand.trim(), p.variant, kg))
-                    saveProductUse(st, saved, if (kg) "kg" else unit, if (kg) 1.0 else (pack ?: 0.0),
+                    saveProductUse(st, saved, u, when (mode) { "granel" -> 1.0; "unidade" -> Math.max(1.0, pack ?: 1.0); else -> pack ?: 0.0 },
                         (perUse ?: 0.0) / smallFactor(u), uses ?: 0.0, period.toInt())
                 }
                 true
@@ -201,15 +205,31 @@ fun ProductUseDialog(p: Product, close: () -> Unit) {
         }
     }) {
         Field(name, { name = it }, "Nome")
-        NumField(price, { price = it }, if (kg) "Preço por kg" else "Preço da embalagem", suffix = "R$")
-        Field(cat, { cat = it }, "Categoria"); Field(brand, { brand = it }, "Marca"); Field(code, { code = it }, "Código de barras")
-        SwitchRow("Vendido por peso (kg)", kg) { kg = it }
-        H2("Gasto por uso")
-        if (!kg) {
-            Muted("Unidade"); ChipRow(USO_UNITS.map { it to it }, unit) { unit = it }
-            NumField(pack, { pack = it }, "Quantidade na embalagem (ex.: 5 kg)", suffix = unit)
+        Muted("Como é vendido")
+        ChipRow(listOf("pacote" to "Pacote (1 un = kg/L)", "granel" to "A granel (kg)", "unidade" to "Por unidade"), mode) { mode = it }
+        when (mode) {
+            "pacote" -> {
+                ChipRow(listOf("kg" to "kg", "g" to "g", "L" to "L", "ml" to "ml"), unit) { unit = it }
+                NumField(pack, { pack = it }, "1 unidade (pacote) tem", suffix = unit)
+                NumField(price, { price = it }, "Preço de 1 unidade", suffix = "R$")
+            }
+            "granel" -> NumField(price, { price = it }, "Preço por kg", suffix = "R$")
+            else -> {
+                NumField(pack, { pack = it }, "Unidades na embalagem (ex.: 30 ovos, 12 rolos)", suffix = "un")
+                NumField(price, { price = it }, "Preço da embalagem", suffix = "R$")
+            }
         }
-        Muted(if (isCleaning(p) || cat.lowercase().contains("limp")) "Quanto usa (limpeza e casa)" else "Uso fora do cardápio (opcional): café, sabonete…")
+        val pk = pack ?: 0.0
+        if (mode == "pacote" && (unit == "g" || unit == "ml") && pk > 0 && pk < 10)
+            Txt("${fmtPlain(pk)} $unit é muito pouco. Vou salvar como ${fmtPlain(pk)} ${if (unit == "g") "kg" else "L"} (${fmtPlain(pk * 1000)} $unit).", color = P.gold, style = T.small)
+        if ((price ?: 0.0) > 0) {
+            val prev = Product(price = price ?: 0.0, byWeight = kg, unit = u, packQty = when (mode) { "granel" -> 1.0; "unidade" -> Math.max(1.0, pk); else -> pk })
+            if (mode == "pacote" && pk > 0) { val ph = Product(price = prev.price, unit = u, packQty = pk); fixPackUnit(AppState(), ph); Muted("1 un = ${fmtQty(ph.packQty, ph.unit)} · sai a ${unitPriceLabel(ph)}") }
+            else if (mode == "unidade") Muted("Sai a ${unitPriceLabel(prev)}")
+        }
+        Field(cat, { cat = it }, "Categoria"); Field(brand, { brand = it }, "Marca"); Field(code, { code = it }, "Código de barras")
+        H2(if (isCleaning(p) || cat.lowercase().contains("limp")) "Quanto usa (limpeza e casa)" else "Uso fora do cardápio (opcional)")
+        Muted("Ex.: café, sabonete, detergente. O que vai no cardápio é informado lá.")
         NumField(perUse, { perUse = it }, "Quanto usa a cada vez", suffix = smallUnit(u))
         NumField(uses, { uses = it }, "Quantas vezes")
         ChipRow(USO_PERIODS.mapIndexed { i, t -> i.toString() to t }, period) { period = it }
