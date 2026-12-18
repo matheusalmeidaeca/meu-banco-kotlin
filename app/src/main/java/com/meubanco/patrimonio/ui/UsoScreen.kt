@@ -17,43 +17,125 @@ import com.meubanco.patrimonio.domain.*
 @Composable
 fun UsoSection() {
     var sub by remember { mutableStateOf("cardapio") }
-    ChipRow(listOf("cardapio" to "1 · 🍽 Cardápio", "estoque" to "2 · 📦 Estoque do mês", "resumo" to "3 · 💰 Resumo"), sub) { sub = it }
+    ChipRow(listOf("cardapio" to "🍽 Cardápio", "limpeza" to "🧴 Limpeza e casa", "estoque" to "📦 Estoque", "resumo" to "💰 Resumo"), sub) { sub = it }
     when (sub) {
+        "limpeza" -> LimpezaView()
         "estoque" -> EstoqueView()
         "resumo" -> ResumoView()
         else -> CardapioView()
     }
 }
 
+private fun durTxt(d: Double): String = when {
+    d < 1 -> "acaba hoje"
+    d < 1.5 -> "dura 1 dia"
+    d < 60 -> "dura ${Math.floor(d).toInt()} dias"
+    else -> "dura ${Math.round(d / DAYS_MONTH)} meses"
+}
+
 @Composable
 private fun EstoqueView() {
     val s = state()
     var edit by remember { mutableStateOf<Product?>(null) }
-    val itens = neededProducts(s).sortedByDescending { monthCost(s, it) }
+    var stockOf by remember { mutableStateOf<Product?>(null) }
+    var check by remember { mutableStateOf(false) }
+    var pick by remember { mutableStateOf(false) }
+    val itens = homeItems(s).sortedBy { homeDaysLeft(s, it) ?: Double.MAX_VALUE }
+    val acabando = itens.count { (homeDaysLeft(s, it) ?: 99.0) < 7 }
     Card {
-        H2("Estoque necessário no mês")
-        Muted("Calculado pelo cardápio (quantidade por pessoa × pessoas × vezes na semana) e pelo uso fora dele.")
-        KV("Produtos", money(itens.sumOf { monthCost(s, it) }))
-        if (menuFlatMonthly(s) > 0) KV("Itens avulsos do cardápio", money(menuFlatMonthly(s)))
-        KV("Vai para a lista de compras", money(usoListValue(s)), P.red)
-        Muted("Na lista entram embalagens inteiras; o total da lista vai para o gasto fixo \"Alimentação\".")
+        H2("📦 Estoque de casa")
+        Muted("Diga o que tem em casa. O app desconta o consumo do cardápio e da limpeza a cada dia e põe na lista de compras só o que falta para o mês.")
+        KV("Itens que acabam em até 7 dias", acabando.toString(), if (acabando > 0) P.red else P.text)
+        KV("Compra que falta para o mês", money(usoListValue(s)), P.gold)
+        PrimaryButton("📋 Verificar estoque", Modifier.fillMaxWidth()) { check = true }
+        GhostButton("＋ Adicionar ao estoque", Modifier.fillMaxWidth()) { pick = true }
     }
     itens.forEach { p ->
-        val u = puUnit(p); val packs = packsNeeded(s, p)
-        Card(onClick = { edit = p }) {
+        val u = puUnit(p); val now = homeNow(s, p); val left = homeDaysLeft(s, p); val packs = buyPacks(s, p)
+        Card(onClick = { stockOf = p }) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Txt(p.name, bold = true, modifier = Modifier.weight(1f)); Txt(money(monthCost(s, p)), bold = true)
+                Txt(p.name, bold = true, modifier = Modifier.weight(1f))
+                Txt(if (now > 0) "~" + fmtQty(now, u) else "acabou", bold = true, color = if (now <= 0) P.red else P.text)
             }
-            Txt("Precisa de ${fmtQty(monthQty(s, p), u)} no mês", style = T.small)
-            val partes = mutableListOf<String>()
-            val w = menuWeekQty(s, p.id); if (w > 0) partes.add("cardápio ${fmtQty(w, u)}/semana")
-            val m = manualDailyQty(p); if (m > 0) partes.add("fora dele ${fmtQty(m * 7, u)}/semana")
-            Muted(partes.joinToString(" · "))
-            if (p.price <= 0) Txt("Sem preço: toque para informar", color = P.red, style = T.small)
-            else Muted(if (p.byWeight) "${formatBRL(p.price)}/kg" else "Comprar $packs embalagem(ns) de ${fmtQty(puPack(p), u)} (${formatBRL(packs * p.price)})")
+            if (left != null) Txt(durTxt(left), style = T.small, color = if (left < 7) P.red else if (left < 15) P.gold else P.green)
+            Muted("Mês precisa ${fmtQty(monthQty(s, p), u)}" + (if (p.homeCheckedISO != null) " · conferido em ${formatSimDate(p.homeCheckedISO!!)}" else ""))
+            Muted(when {
+                p.price <= 0 && buyQty(s, p) > 0 -> "Sem preço: informe em Produtos para entrar na lista"
+                buyQty(s, p) <= 0 -> "Coberto para o mês ✓"
+                p.byWeight -> "Comprar ${fmtQty(buyQty(s, p), u)}"
+                else -> "Comprar $packs × ${fmtQty(puPack(p), u)} (${formatBRL(packs * p.price)})"
+            })
         }
     }
-    if (itens.isEmpty()) Muted("Monte o cardápio (aba 1) para ver aqui quanto de cada produto você precisa no mês.")
+    if (itens.isEmpty()) Muted("Nada no estoque ainda. Monte o cardápio ou cadastre produtos de limpeza e diga o que tem em casa.")
+    if (pick) Sheet("Qual produto?", { pick = false }) {
+        s.products.sortedBy { it.name.lowercase() }.forEach { p ->
+            Row(Modifier.fillMaxWidth().clickable { pick = false; stockOf = p }.padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Txt(p.name); Muted(if (p.homeQty > 0) fmtQty(homeNow(s, p), puUnit(p)) else "")
+            }
+        }
+        GhostButton("＋ Novo produto") { pick = false; edit = Product() }
+    }
+    if (check) StockCheckDialog(itens.ifEmpty { s.products }) { check = false }
+    stockOf?.let { p -> HomeStockDialog(p) { stockOf = null } }
+    edit?.let { p -> ProductUseDialog(p) { edit = null } }
+}
+
+@Composable
+private fun HomeStockDialog(p: Product, close: () -> Unit) {
+    val s = state(); val u = puUnit(p)
+    var qty by remember { mutableStateOf<Double?>(homeNow(s, p).takeIf { it > 0 }) }
+    var edit by remember { mutableStateOf(false) }
+    FormDialog("Em casa: ${p.name}", close, "Salvar", { handle(Store.mutate { setHomeStock(it, p.id, qty ?: 0.0) }) }) {
+        NumField(qty, { qty = it }, "Quanto tem agora", suffix = u)
+        if (!p.byWeight && p.packQty > 0) Muted("1 embalagem = ${fmtQty(p.packQty, u)}")
+        if (!p.byWeight && p.packQty <= 0) Txt("Informe o tamanho da embalagem para calcular a compra.", color = P.gold, style = T.small)
+        dailyQty(s, p).takeIf { it > 0 }?.let { Muted("Consumo: ${fmtQty(it * 7, u)} por semana") }
+        GhostButton("Editar produto (preço, embalagem, uso)") { edit = true }
+    }
+    if (edit) ProductUseDialog(p) { edit = false }
+}
+
+/** Conferência rápida: uma linha por produto, já preenchida com a estimativa de hoje. */
+@Composable
+private fun StockCheckDialog(items: List<Product>, close: () -> Unit) {
+    val s = state()
+    val vals = remember { mutableStateMapOf<Int, Double?>().apply { items.forEach { put(it.id, round2(homeNow(s, it) * 1000) / 1000.0) } } }
+    FormDialog("Verificar estoque", close, "Salvar contagem", {
+        Store.mutate { st -> items.forEach { p -> setHomeStock(st, p.id, vals[p.id] ?: 0.0) } }
+        Ui.show("Estoque conferido", "${items.size} produto(s)"); true
+    }) {
+        Muted("Confira cada item e corrija o que for diferente. O que você salvar vira a contagem de hoje.")
+        items.sortedBy { it.name.lowercase() }.forEach { p ->
+            NumField(vals[p.id], { vals[p.id] = it }, p.name, suffix = puUnit(p))
+        }
+    }
+}
+
+/* ---------- Limpeza e casa: uso fora do cardápio ---------- */
+
+@Composable
+private fun LimpezaView() {
+    val s = state()
+    var edit by remember { mutableStateOf<Product?>(null) }
+    val itens = s.products.filter { isCleaning(it) || manualDailyQty(it) > 0 }.sortedBy { it.name.lowercase() }
+    Card {
+        H2("🧴 Limpeza e casa")
+        Muted("Produtos que não entram no cardápio: detergente, sabão, papel higiênico, gás… Informe quanto usa e com que frequência; o consumo baixa o estoque e entra na lista de compras.")
+        KV("Custo por mês", money(itens.sumOf { manualDailyQty(it) * puUnitCost(it) } * DAYS_MONTH))
+        PrimaryButton("＋ Produto de limpeza", Modifier.fillMaxWidth()) { edit = Product(category = "Limpeza") }
+    }
+    itens.forEach { p ->
+        val u = puUnit(p); val m = manualDailyQty(p)
+        Card(onClick = { edit = p }) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Txt(p.name, bold = true, modifier = Modifier.weight(1f)); Txt(money(m * puUnitCost(p) * DAYS_MONTH) + "/mês", bold = true)
+            }
+            Muted(if (m > 0) "Usa ${fmtQty(m * 7, u)} por semana" else "Sem uso informado: toque para dizer quanto usa")
+            homeDaysLeft(s, p)?.let { Muted("Em casa ~${fmtQty(homeNow(s, p), u)} · ${durTxt(it)}") }
+        }
+    }
+    if (itens.isEmpty()) Muted("Nenhum produto de limpeza ainda.")
     edit?.let { p -> ProductUseDialog(p) { edit = null } }
 }
 
@@ -127,7 +209,7 @@ fun ProductUseDialog(p: Product, close: () -> Unit) {
             Muted("Unidade"); ChipRow(USO_UNITS.map { it to it }, unit) { unit = it }
             NumField(pack, { pack = it }, "Quantidade na embalagem (ex.: 5 kg)", suffix = unit)
         }
-        Muted("Uso fora do cardápio (opcional): detergente, café, sabonete…")
+        Muted(if (isCleaning(p) || cat.lowercase().contains("limp")) "Quanto usa (limpeza e casa)" else "Uso fora do cardápio (opcional): café, sabonete…")
         NumField(perUse, { perUse = it }, "Quanto usa a cada vez", suffix = smallUnit(u))
         NumField(uses, { uses = it }, "Quantas vezes")
         ChipRow(USO_PERIODS.mapIndexed { i, t -> i.toString() to t }, period) { period = it }
@@ -203,7 +285,7 @@ private fun CardapioView() {
 private fun MenuDialog(m: MenuItem, close: () -> Unit) {
     val s = state()
     val isNew = m.id == 0
-    val noEstoque = s.products.sortedBy { it.name.lowercase() }
+    val noEstoque = s.products.filter { !isCleaning(it) || it.id == m.productId }.sortedBy { it.name.lowercase() }
     var src by remember { mutableStateOf(m.productId?.toString() ?: (noEstoque.firstOrNull()?.id?.toString() ?: "avulso")) }
     var name by remember { mutableStateOf(if (m.productId == null) m.name else "") }
     val p0 = s.products.find { it.id == m.productId }

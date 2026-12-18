@@ -22,7 +22,7 @@ fun GastosScreen() {
     val s = state()
     var sub by remember { mutableStateOf("fixos") }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ChipRow(listOf("fixos" to "Gastos fixos", "livre" to "Gasto livre", "orcamento" to "Orçamento", "assinaturas" to "Assinaturas", "uso" to "Por uso", "compras" to "Lista de compras", "dividir" to "Dividir contas", "produtos" to "Produtos"), sub) { sub = it }
+        ChipRow(listOf("limite" to "Limite do mês", "fixos" to "Gastos fixos", "livre" to "Gasto livre", "orcamento" to "Orçamento", "assinaturas" to "Assinaturas", "uso" to "Por uso", "compras" to "Lista de compras", "dividir" to "Dividir contas", "produtos" to "Produtos"), sub) { sub = it }
         when (sub) {
             "fixos" -> FixosSection()
             "livre" -> LivreSection()
@@ -31,6 +31,7 @@ fun GastosScreen() {
             "assinaturas" -> AssinaturasBlock()
             "compras" -> ComprasSection()
             "uso" -> UsoSection()
+            "limite" -> LimiteSection()
             else -> ProdutosSection()
         }
     }
@@ -41,17 +42,27 @@ private fun FixosSection() {
     val s = state()
     var add by remember { mutableStateOf(false) }
     var catalog by remember { mutableStateOf(false) }
+    val pend = s.expenses.filter { !isExpensePaid(s, it) && it.amount > 0 }
+    var undo by remember { mutableStateOf<Expense?>(null) }
     Card {
-        H2("Gastos fixos do mês")
-        KV("Total", money(s.expenses.sumOf { it.amount }), P.red)
-        Muted("Pagos automaticamente no dia seguinte ao salário.")
+        H2("Gastos fixos de ${formatMonthLabel(ymKey(s.simDateISO))}")
+        KV("Total", money(s.expenses.sumOf { it.amount }))
+        KV("Já pagos", money(s.expenses.filter { isExpensePaid(s, it) }.sumOf { it.paidAmount }), P.green)
+        KV("Esperando pagamento", money(pend.sumOf { it.amount }), P.red)
+        if (pend.size > 1) PrimaryButton("Marcar todos como pagos (${pend.size})", Modifier.fillMaxWidth()) { handle(Store.mutate { payAllPendingExpenses(it) }) }
+        SwitchRow("Descontar sozinho no 6º dia útil", s.settings.autoPayExpenses) { Store.mutate { st -> st.settings.autoPayExpenses = it } }
+        Muted(if (s.settings.autoPayExpenses) "O que não estiver pago até lá é descontado do saldo automaticamente." else "Nada é descontado sozinho: toque em \"Marcar pago\" quando pagar. Todo mês eles voltam a ficar pendentes.")
     }
     s.expenses.forEach { e ->
         var edit by remember { mutableStateOf(false) }
         Card(onClick = { edit = true }) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(Modifier.weight(1f)) { Txt(e.name, bold = true); Muted(e.category + when (e.id) { s.shoppingLinkedExpenseId -> " · ligado à lista de compras"; else -> "" }) }
-                Txt(money(e.amount), bold = true)
+                Column(horizontalAlignment = Alignment.End) {
+                    Txt(money(e.amount), bold = true)
+                    if (isExpensePaid(s, e)) TextButton({ undo = e }) { Txt("✓ Pago", color = P.green, bold = true) }
+                    else if (e.amount > 0) TextButton({ handle(Store.mutate { st -> payExpense(st, e.id) }) }) { Txt("Marcar pago", color = P.brand, bold = true) }
+                }
             }
         }
         if (edit) {
@@ -65,6 +76,11 @@ private fun FixosSection() {
                 ChipRow(EXPENSE_CATEGORIES.map { it to it }, cat) { cat = it }
                 if (!isLinkedExpense(s, e.id)) GhostButton("Excluir gasto", danger = true) { Store.mutate { removeExpense(it, e.id) }; edit = false }
             }
+        }
+    }
+    undo?.let { e ->
+        FormDialog("Desfazer pagamento?", { undo = null }, "Desfazer", { handle(Store.mutate { unpayExpense(it, e.id) }) }) {
+            Txt("${e.name} — ${formatBRL(e.paidAmount)}"); Muted("O valor volta para o saldo e o gasto fica pendente de novo.")
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -158,6 +174,8 @@ private fun ComprasSection() {
             GhostButton("Desconto", Modifier.weight(1f)) { discount = true }
             GhostButton("Limpar ✓", Modifier.weight(1f)) { Store.mutate { resetShoppingChecks(it) } }
         }
+        if (s.shoppingList.any { it.checked && it.productId != null })
+            PrimaryButton("📦 Guardar comprados no estoque", Modifier.fillMaxWidth()) { handle(Store.mutate { storeBoughtItems(it) }) }
     }
     if (s.shoppingList.isNotEmpty()) {
         val mono = androidx.compose.ui.text.font.FontFamily.Monospace
@@ -286,4 +304,40 @@ private fun ProdutosSection() {
         }
     }
     edit?.let { p -> ProductUseDialog(p) { edit = null } }
+}
+
+
+/* ---------- v67: limite de gastos do mês ---------- */
+@Composable
+fun LimiteCard(compact: Boolean = false) {
+    val s = state()
+    val lim = s.monthlySpendLimit; val spent = monthSpent(s); val left = monthLimitLeft(s)
+    Card {
+        H2("🎯 Limite de ${formatMonthLabel(ymKey(s.simDateISO))}")
+        KV("Entrou", money(monthIncome(s)), P.green)
+        KV("Saiu", money(spent), P.red)
+        if (lim > 0) {
+            Progress(spent / lim, if (spent > lim) P.red else if (spent > lim * 0.8) P.gold else P.green)
+            KV(if (left >= 0) "Ainda pode gastar" else "Passou do limite", money(Math.abs(left)), if (left >= 0) P.green else P.red)
+            if (left > 0) Muted("Cerca de ${formatBRL(left / monthDaysLeft(s))} por dia até o fim do mês.")
+        } else if (!compact) Muted("Defina quanto pode sair por mês para manter a estratégia.")
+    }
+}
+
+@Composable
+private fun LimiteSection() {
+    val s = state()
+    LimiteCard()
+    Card {
+        H2("Definir o limite")
+        Muted("Conta tudo o que sai: gastos fixos pagos, gasto livre, Pix, fatura. O que entra não muda o limite.")
+        var lim by remember { mutableStateOf<Double?>(s.monthlySpendLimit.takeIf { it > 0 }) }
+        NumField(lim, { lim = it; Store.mutate { st -> st.monthlySpendLimit = it ?: 0.0 } }, "Limite de gastos por mês", suffix = "R$")
+        val sug = suggestedMonthLimit(s)
+        if (sug > 0) GhostButton("Usar sugestão: ${formatBRL(sug)} (guardar 20% da renda)", Modifier.fillMaxWidth()) {
+            lim = sug; Store.mutate { st -> st.monthlySpendLimit = sug }
+        }
+        val fixos = s.expenses.sumOf { it.amount }
+        if ((lim ?: 0.0) > 0 && fixos > (lim ?: 0.0)) Txt("Só os gastos fixos (${formatBRL(fixos)}) já passam desse limite.", color = P.red, style = T.small)
+    }
 }

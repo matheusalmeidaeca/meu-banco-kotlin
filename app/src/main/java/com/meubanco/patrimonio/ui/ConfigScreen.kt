@@ -91,18 +91,12 @@ fun ConfigScreen() {
             ChipRow(listOf("empregado" to "CLT", "autonomo" to "Autônomo", "renda" to "Benefício"), s.income.incomeType) { Store.mutate { st -> st.income.incomeType = it } }
             when (s.income.incomeType) {
                 "empregado" -> {
-                    NumField(s.income.baseSalary, { Store.mutate { st -> st.income.baseSalary = it ?: 0.0; recomputeFgtsBackfill(st) } }, "Salário bruto", suffix = "R$")
-                    NumField(s.income.extraHourPct, { Store.mutate { st -> st.income.extraHourPct = it ?: 50.0 } }, "Adicional de hora extra", suffix = "%")
-                    NumField(s.income.sundayBonus, { Store.mutate { st -> st.income.sundayBonus = it ?: 0.0 } }, "Valor por domingo trabalhado", suffix = "R$")
-                    var hd by remember { mutableStateOf(s.income.hireDateISO.orEmpty()) }
-                    Field(hd, { hd = it; if (Regex("\\d{4}-\\d{2}-\\d{2}").matches(it)) Store.mutate { st -> st.income.hireDateISO = it; recomputeFgtsBackfill(st) } }, "Admissão (AAAA-MM-DD)", keyboard = KeyboardType.Number)
-                    SwitchRow("13º salário", s.income.thirteenthEnabled) { Store.mutate { st -> st.income.thirteenthEnabled = it } }
-                    SwitchRow("Férias", s.income.feriasEnabled) { Store.mutate { st -> st.income.feriasEnabled = it } }
-                    val d = isoToDate(s.simDateISO)
-                    val mi = computeMonthlyIncome(s, d.year, d.monthIdx())
-                    Muted("Líquido do mês: ${formatBRL(mi.net)} (INSS ${formatBRL(mi.inssValue)} · IR ${formatBRL(mi.irrfValue)})")
-                    val t = compute13thBreakdown(s); Muted("13º: 1ª parcela ${formatBRL(t.firstInstallment)} · 2ª líquida ${formatBRL(t.secondInstallmentNet)}")
-                    val f = computeFeriasBreakdown(s); Muted("Férias líquidas: ${formatBRL(f.net)} (com 1/3)")
+                    var sal by remember { mutableStateOf(false) }
+                    Muted("O salário não é mais simulado: ele entra na conta quando você lança o valor recebido ou tira foto do contracheque.")
+                    PrimaryButton("💼 Lançar salário / contracheque", Modifier.fillMaxWidth()) { sal = true }
+                    NumField(s.income.expectedNet.takeIf { it > 0 }, { Store.mutate { st -> st.income.expectedNet = it ?: 0.0 } }, "Líquido esperado (só para projeções)", suffix = "R$")
+                    payslipMonthlyAverage(s)?.let { Muted("Projeções usam a média dos salários lançados: ${formatBRL(it)}") }
+                    if (sal) SalarioSheet { sal = false }
                 }
                 "renda" -> {
                     Field(s.income.beneficioLabel, { Store.mutate { st -> st.income.beneficioLabel = it } }, "Nome do benefício")

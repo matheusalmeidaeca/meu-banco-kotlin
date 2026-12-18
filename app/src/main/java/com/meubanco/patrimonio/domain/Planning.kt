@@ -5,7 +5,7 @@ package com.meubanco.patrimonio.domain
 fun estimatedMonthlyIncome(s: AppState): Double {
     val d = isoToDate(s.simDateISO)
     var base = when (s.income.incomeType) {
-        "empregado" -> computeMonthlyIncome(s, d.year, d.monthIdx()).net
+        "empregado" -> payslipMonthlyAverage(s) ?: s.income.expectedNet
         "renda" -> s.income.beneficioAmount
         else -> {
             val last = (1..3).map { s.monthlyStats[shiftYm(ymKey(s.simDateISO), -it)]?.income ?: 0.0 }.filter { it > 0 }

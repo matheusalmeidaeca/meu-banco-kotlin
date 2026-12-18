@@ -53,14 +53,6 @@ fun PontoScreen() {
             GhostButton("Compartilhar espelho de ponto", Modifier.fillMaxWidth()) { shareText(ctx, pontoShareText(s, ym), "Espelho de ponto") }
         }
         Card {
-            H2("Extras do mês")
-            val extra = pontoExtraHoursForMonth(s, d.year, d.monthIdx())
-            KV("Horas extras (ponto)", fmtPlain(Math.round(extra * 100) / 100.0) + " h")
-            val inc = computeMonthlyIncome(s, d.year, d.monthIdx())
-            KV("Salário com extras (bruto)", money(inc.salaryWithExtras))
-            KV("Líquido estimado do mês", money(inc.net), P.green)
-        }
-        Card {
             H2("Domingos trabalhados")
             val sundays = getSundaysInMonth(d.year, d.monthIdx())
             sundays.forEach { sd ->

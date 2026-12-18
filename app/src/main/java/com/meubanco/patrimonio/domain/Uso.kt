@@ -65,8 +65,52 @@ fun monthQty(s: AppState, p: Product): Double = dailyQty(s, p) * DAYS_MONTH
 /** Embalagens inteiras a comprar para o mês. */
 fun packsNeeded(s: AppState, p: Product): Int { val q = monthQty(s, p); return if (q <= 0) 0 else Math.ceil(q / puPack(p) - 1e-9).toInt() }
 fun monthCost(s: AppState, p: Product): Double = monthQty(s, p) * puUnitCost(p)
-/** Produtos que entram no estoque do mês. */
-fun neededProducts(s: AppState): List<Product> = s.products.filter { monthQty(s, it) > 0 }
+/* ---------- v67: estoque de casa ---------- */
+private fun daysBetween(a: String, b: String): Long =
+    try { java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(a), java.time.LocalDate.parse(b)) } catch (e: Exception) { 0 }
+
+/** Quanto ainda deve ter em casa hoje: o que foi conferido menos o consumo desde então. */
+fun homeNow(s: AppState, p: Product): Double {
+    if (p.homeQty <= 0) return 0.0
+    val d = p.homeCheckedISO?.let { Math.max(0L, daysBetween(it, s.simDateISO)) } ?: 0L
+    return Math.max(0.0, p.homeQty - dailyQty(s, p) * d)
+}
+/** Dias até acabar com o consumo atual (null = sem consumo). */
+fun homeDaysLeft(s: AppState, p: Product): Double? { val q = dailyQty(s, p); return if (q > 0) homeNow(s, p) / q else null }
+/** O que falta comprar para o mês, descontando o que tem em casa. */
+fun buyQty(s: AppState, p: Product): Double = Math.max(0.0, monthQty(s, p) - homeNow(s, p))
+fun buyPacks(s: AppState, p: Product): Int { val q = buyQty(s, p); return if (q <= 1e-9) 0 else Math.ceil(q / puPack(p) - 1e-9).toInt() }
+fun isCleaning(p: Product): Boolean { val c = normTxt(p.category); return c.contains("limp") || c.contains("higien") }
+fun homeItems(s: AppState): List<Product> = s.products.filter { it.homeQty > 0 || dailyQty(s, it) > 0 }
+
+/** Conferência: grava o que realmente tem em casa hoje. */
+fun setHomeStock(s: AppState, pid: Int, qty: Double): Res {
+    val p = s.products.find { it.id == pid } ?: return Res.err("Produto não encontrado.")
+    p.homeQty = round2(Math.max(0.0, qty) * 1000) / 1000.0
+    p.homeCheckedISO = s.simDateISO
+    syncUsoToShopping(s)
+    return Res.ok("Estoque atualizado", "${p.name}: ${fmtQty(p.homeQty, puUnit(p))}")
+}
+fun addHomeStock(s: AppState, pid: Int, qty: Double) {
+    val p = s.products.find { it.id == pid } ?: return
+    p.homeQty = round2((homeNow(s, p) + Math.max(0.0, qty)) * 1000) / 1000.0
+    p.homeCheckedISO = s.simDateISO
+}
+/** Itens riscados na lista (comprados) entram no estoque e saem da lista. */
+fun storeBoughtItems(s: AppState): Res {
+    val bought = s.shoppingList.filter { it.checked && it.productId != null }
+    if (bought.isEmpty()) return Res.err("Risque na lista o que você comprou.")
+    bought.forEach { it2 ->
+        val p = s.products.find { it.id == it2.productId } ?: return@forEach
+        addHomeStock(s, p.id, it2.weightKg ?: (it2.quantity * puPack(p)))
+    }
+    s.shoppingList.removeAll { it.checked && it.productId != null }
+    syncUsoToShopping(s)
+    return Res.ok("${bought.size} item(ns) guardados no estoque")
+}
+
+/** Produtos que ainda precisam ser comprados para o mês. */
+fun neededProducts(s: AppState): List<Product> = s.products.filter { buyQty(s, it) > 1e-9 }
 /** Itens avulsos do cardápio (sem produto), por mês. */
 fun menuFlatMonthly(s: AppState): Double = s.menuItems.filter { it.productId == null }.sumOf { it.flat } / 7.0 * DAYS_MONTH
 
@@ -105,9 +149,9 @@ fun syncUsoToShopping(s: AppState) {
     neededProducts(s).sortedBy { it.name.lowercase() }.forEach { p ->
         if (p.price <= 0) return@forEach
         val item = if (p.byWeight) {
-            val kg = Math.max(0.001, Math.round(monthQty(s, p) * 1000) / 1000.0)
+            val kg = Math.max(0.001, Math.round(buyQty(s, p) * 1000) / 1000.0)
             ShopItem(s.nextShoppingId++, p.name, p.category.ifEmpty { "Geral" }, round2(p.price * kg), 1, false, p.id, p.barcode, p.variant, kg, p.price, true)
-        } else ShopItem(s.nextShoppingId++, p.name, p.category.ifEmpty { "Geral" }, p.price, packsNeeded(s, p), false, p.id, p.barcode, p.variant, null, null, true)
+        } else ShopItem(s.nextShoppingId++, p.name, p.category.ifEmpty { "Geral" }, p.price, buyPacks(s, p), false, p.id, p.barcode, p.variant, null, null, true)
         item.checked = (item.productId to item.name) in checked
         s.shoppingList.add(item)
     }

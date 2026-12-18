@@ -162,6 +162,7 @@ class Income(
         "noite" to Shift("Tarde / Noite", "11:00–15:00 · intervalo · 17:30–21:00", 7.5),
     ),
     var totalReceived: Double = 0.0,
+    var expectedNet: Double = 0.0, // v65: líquido esperado (só para projeções antes do 1º contracheque)
 )
 
 @Serializable
@@ -180,7 +181,8 @@ class Fgts(var balance: Double = 0.0, var lastBackfillAmount: Double = 0.0)
 class Profile(var birthDateISO: String? = null, var sex: String? = null)
 
 @Serializable
-class Expense(var id: Int = 0, var name: String = "", var amount: Double = 0.0, var category: String = "Outros")
+class Expense(var id: Int = 0, var name: String = "", var amount: Double = 0.0, var category: String = "Outros",
+    var paidYM: String? = null, var paidAmount: Double = 0.0) // v66: marcado como pago no mês
 
 @Serializable
 class HistoryEntry(
@@ -246,6 +248,9 @@ class Product(
     var perUse: Double = 0.0,
     var uses: Double = 0.0,
     @Serializable(with = LInt::class) var period: Int = 0,
+    // v67: estoque de casa (na unidade do produto) e quando foi conferido
+    var homeQty: Double = 0.0,
+    var homeCheckedISO: String? = null,
 )
 
 @Serializable
@@ -284,6 +289,7 @@ class Market(
 
 @Serializable
 class Settings(
+    var autoPayExpenses: Boolean = false, // v66: false = gastos fixos esperam ser marcados como pagos
     var theme: String = "dark",
     var fontSize: String = "normal",
     var highContrast: Boolean = false,
@@ -419,6 +425,7 @@ class AppState(
     var timeClock: MutableList<PontoEntry> = mutableListOf(),
     var freeSpendCategories: MutableList<String> = mutableListOf("Lazer", "Imprevisto", "Presente", "Outro"),
     var freeSpendMonthlyLimit: Double = 0.0,
+    var monthlySpendLimit: Double = 0.0, // v67: limite de tudo o que sai no mês
 
     // ---- novidades da versão Kotlin (ausentes em backups do HTML; assumem o padrão) ----
     var budgets: MutableMap<String, Double> = mutableMapOf(),
@@ -438,6 +445,9 @@ class AppState(
     var nextSharedId: Int = 1,
     var partnerName: String = "Parceiro(a)",
     // ---- v61: gastos por uso + cardápio semanal ----
+    // ---- v65: salário recebido (lançado ou lido do contracheque) ----
+    var payslips: MutableList<Payslip> = mutableListOf(),
+    var nextPayslipId: Int = 1,
     var usoItems: MutableList<UsoItem> = mutableListOf(),
     var nextUsoId: Int = 1,
     var menuItems: MutableList<MenuItem> = mutableListOf(),

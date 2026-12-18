@@ -27,7 +27,7 @@ fun executeSendPix(s: AppState, name: String, amount: Double): Res {
     s.pixSentTodayTotal = round2(s.pixSentTodayTotal + amount)
     addHistory(s, "pix", "Pix enviado para $name", -amount)
     autoRoundUp(s, amount)
-    return Res.ok("Pix enviado", "${formatBRL(amount)} para $name")
+    return Res.ok("Pix enviado", "${formatBRL(amount)} para $name" + limitNote(s))
 }
 
 fun receivePix(s: AppState, name: String, amount: Double): Res {
@@ -205,7 +205,7 @@ fun spendFree(s: AppState, amount: Double, category: String): Res {
         addHistory(s, "aviso", "Caixa livre insuficiente: gasto reduzido de ${formatBRL(amount)} para ${formatBRL(actual)}", 0.0)
     }
     autoRoundUp(s, actual)
-    return Res.ok("Gasto registrado", "${formatBRL(actual)} · $cat")
+    return Res.ok("Gasto registrado", "${formatBRL(actual)} · $cat" + limitNote(s))
 }
 
 fun freeSpendThisMonth(s: AppState): Double {
@@ -432,7 +432,6 @@ fun newOnboardingDraft(s: AppState) = OnboardingDraft(
 
 fun onboardingSteps(d: OnboardingDraft): List<String> {
     val steps = mutableListOf("welcome", "name", "goal", "birthSex", "incomeType")
-    if (d.incomeType == "empregado") steps.add("hireDate")
     if (d.incomeType != "autonomo") steps.add("income")
     steps.add("hasSecondaryIncome")
     if (d.hasSecondaryIncome) steps.add("secondaryIncomeDetails")
@@ -459,10 +458,7 @@ fun finishOnboarding(s: AppState, d: OnboardingDraft) {
         }
         "autonomo" -> if (s.activeMainTab == "ponto") s.activeMainTab = "conta"
         else -> {
-            if (d.baseSalary > 0) s.income.baseSalary = d.baseSalary
-            s.income.hireDateISO = d.hireDateISO.ifEmpty { null }
-            s.income.hireDateISO?.let { s.income.feriasMonth = isoToDate(it).monthIdx() }
-            recomputeFgtsBackfill(s)
+            s.income.expectedNet = Math.max(0.0, d.baseSalary)
         }
     }
     s.secondaryIncome.enabled = d.hasSecondaryIncome
@@ -492,4 +488,60 @@ fun finishOnboarding(s: AppState, d: OnboardingDraft) {
         s.debts.add(Debt(s.nextDebtId++, it.name.ifBlank { "Dívida" }, it.kind, it.balance, it.ratePct, it.minPayment))
     }
     s.onboardingCompleted = true
+}
+
+
+/* ---------- v66: gastos fixos marcados como pagos ---------- */
+fun isExpensePaid(s: AppState, e: Expense) = e.paidYM == ymKey(s.simDateISO)
+
+fun payExpense(s: AppState, id: Int): Res {
+    val e = s.expenses.find { it.id == id } ?: return Res.err("Gasto não encontrado.")
+    if (isExpensePaid(s, e)) return Res.err("Esse gasto já está pago neste mês.")
+    if (e.amount <= 0) return Res.err("Esse gasto está sem valor.")
+    val amt = round2(e.amount)
+    s.cash = round2(s.cash - amt)
+    s.totalExpensesPaid = round2(s.totalExpensesPaid + amt)
+    e.paidYM = ymKey(s.simDateISO); e.paidAmount = amt
+    addHistory(s, "despesa", "Gasto fixo pago — ${e.name}", -amt, cats = mapOf(e.category.ifEmpty { e.name } to amt))
+    return Res.ok("${e.name} pago", formatBRL(amt) + (if (s.cash < 0) " · saldo ficou negativo" else "") + limitNote(s))
+}
+
+fun unpayExpense(s: AppState, id: Int): Res {
+    val e = s.expenses.find { it.id == id } ?: return Res.err("Gasto não encontrado.")
+    if (!isExpensePaid(s, e)) return Res.err("Esse gasto não está pago neste mês.")
+    val amt = e.paidAmount
+    val ym = ymKey(s.simDateISO)
+    s.cash = round2(s.cash + amt)
+    s.totalExpensesPaid = round2(Math.max(0.0, s.totalExpensesPaid - amt))
+    s.monthlyStats[ym]?.let { st ->
+        val c = e.category.ifEmpty { e.name }
+        st.cats[c] = round2(Math.max(0.0, (st.cats[c] ?: 0.0) - amt))
+        st.spent = round2(Math.max(0.0, st.spent - amt))
+    }
+    e.paidYM = null; e.paidAmount = 0.0
+    addHistory(s, "aviso", "Pagamento desfeito: ${e.name} (${formatBRL(amt)} voltou para a conta)", 0.0)
+    return Res.ok("Pagamento desfeito", e.name)
+}
+
+fun payAllPendingExpenses(s: AppState): Res {
+    val pend = s.expenses.filter { !isExpensePaid(s, it) && it.amount > 0 }
+    if (pend.isEmpty()) return Res.err("Nenhum gasto pendente neste mês.")
+    val total = pend.sumOf { it.amount }
+    pend.forEach { payExpense(s, it.id) }
+    return Res.ok("${pend.size} gasto(s) pago(s)", formatBRL(total))
+}
+
+
+/* ---------- v67: limite de gastos do mês ---------- */
+fun monthSpent(s: AppState): Double = s.monthlyStats[ymKey(s.simDateISO)]?.spent ?: 0.0
+fun monthIncome(s: AppState): Double = s.monthlyStats[ymKey(s.simDateISO)]?.income ?: 0.0
+fun monthLimitLeft(s: AppState): Double = round2(s.monthlySpendLimit - monthSpent(s))
+fun monthDaysLeft(s: AppState): Int { val d = isoToDate(s.simDateISO); return d.lengthOfMonth() - d.dayOfMonth + 1 }
+/** Sugestão: renda esperada menos 20% para guardar. */
+fun suggestedMonthLimit(s: AppState): Double = Math.floor(estimatedMonthlyIncome(s) * 0.8 / 10) * 10
+/** Aviso curto para juntar à mensagem de um gasto. */
+fun limitNote(s: AppState): String {
+    if (s.monthlySpendLimit <= 0) return ""
+    val left = monthLimitLeft(s)
+    return if (left < 0) " · acima do limite do mês em ${formatBRL(-left)}" else " · resta ${formatBRL(left)} do limite"
 }

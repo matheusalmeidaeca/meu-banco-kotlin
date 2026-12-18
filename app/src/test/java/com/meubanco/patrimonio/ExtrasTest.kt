@@ -47,7 +47,7 @@ class ExtrasTest {
     }
 
     @Test fun projecaoNaoMudaOEstado() {
-        val s = base(); val antes = encodeState(s)
+        val s = base(); s.settings.autoPayExpenses = true; val antes = encodeState(s)
         val p = project(s, 30)
         assertEquals(antes, encodeState(s))
         assertEquals(s.cash, p.startCash, 0.0)

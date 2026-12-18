@@ -45,9 +45,7 @@ fun OnboardingScreen() {
         err = ""
         when (step) {
             "name" -> if (d.name.isBlank()) { err = "Digite seu nome para continuar."; return }
-            "hireDate" -> if (d.hireDateISO.isBlank()) { err = "Escolha a data de admissão (ou volte e mude o tipo de renda)."; return }
-            "income" -> if (d.incomeType == "empregado" && d.baseSalary <= 0) { err = "Informe o salário bruto."; return }
-                else if (d.incomeType == "renda" && d.beneficioAmount <= 0) { err = "Informe o valor mensal."; return }
+            "income" -> if (d.incomeType == "renda" && d.beneficioAmount <= 0) { err = "Informe o valor mensal."; return }
             "secondaryIncomeDetails" -> if (d.secondaryAmount <= 0) { err = "Informe o valor da outra renda."; return }
             "cardLimit" -> if (d.cardLimit <= 0) { err = "Informe o limite do cartão."; return }
             "debts" -> if (d.debts.none { it.balance > 0 }) { err = "Informe ao menos uma dívida (ou volte e escolha \"Não\")."; return }
@@ -89,14 +87,13 @@ fun OnboardingScreen() {
                     H2("Qual é a sua fonte de renda?")
                     ChipRow(listOf("empregado" to "Empregado (CLT)", "autonomo" to "Autônomo / MEI", "renda" to "Benefício / aposentadoria"), d.incomeType) { d.incomeType = it; tick++ }
                     Muted(when (d.incomeType) {
-                        "empregado" -> "Calculamos INSS, IR, 13º, férias e FGTS automaticamente."
+                        "empregado" -> "Você lança o salário quando receber (digitando ou com foto do contracheque)."
                         "autonomo" -> "Você registra as entradas (Pix recebido) e o app acompanha o resto."
                         else -> "Um valor fixo todo mês, no dia que você escolher."
                     })
                 }
-                "hireDate" -> { H2("Quando você foi contratado?"); DateField("Admissão", d.hireDateISO, { d.hireDateISO = it; tick++ }, defaultYear = 2022); Muted("Usada para férias e FGTS.") }
                 "income" -> {
-                    if (d.incomeType == "empregado") { H2("Salário base bruto"); NumField(d.baseSalary, { d.baseSalary = it ?: 0.0 }, "Salário bruto", suffix = "R$") }
+                    if (d.incomeType == "empregado") { H2("Quanto costuma cair de salário?"); NumField(d.baseSalary.takeIf { it > 0 }, { d.baseSalary = it ?: 0.0 }, "Líquido aproximado (opcional)", suffix = "R$"); Muted("Só para as projeções. O valor real entra quando você lançar o contracheque.") }
                     else {
                         H2("Benefício / renda mensal")
                         Field(d.beneficioLabel, { d.beneficioLabel = it; tick++ }, "Nome (ex.: Aposentadoria)")
@@ -176,7 +173,7 @@ fun OnboardingScreen() {
                     Card {
                         KV("Nome", d.name)
                         KV("Objetivo", GOALS.firstOrNull { it.first == d.mainGoal }?.second ?: "—")
-                        KV("Renda", when (d.incomeType) { "empregado" -> "CLT · " + formatBRL(d.baseSalary); "renda" -> formatBRL(d.beneficioAmount); else -> "Autônomo" })
+                        KV("Renda", when (d.incomeType) { "empregado" -> "CLT" + (if (d.baseSalary > 0) " · ~" + formatBRL(d.baseSalary) else ""); "renda" -> formatBRL(d.beneficioAmount); else -> "Autônomo" })
                         if (d.hasSecondaryIncome) KV("Outra renda", formatBRL(d.secondaryAmount))
                         KV("Cartão", if (d.hasCard) "limite " + formatBRL(d.cardLimit) else "não usa")
                         KV("Saldo na conta", formatBRL(d.cash))

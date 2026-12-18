@@ -40,9 +40,9 @@ fun recordStat(h: HistoryEntry, stats: MutableMap<String, MonthStat>) {
     }
 }
 
-fun fixedCats(s: AppState, actual: Double, total: Double): Map<String, Double> {
+fun fixedCats(s: AppState, actual: Double, total: Double, list: List<Expense> = s.expenses): Map<String, Double> {
     val out = linkedMapOf<String, Double>()
-    s.expenses.forEach { e ->
+    list.forEach { e ->
         val c = e.category.ifEmpty { e.name.ifEmpty { "Gastos fixos" } }
         out[c] = (out[c] ?: 0.0) + e.amount * (if (total > 0) actual / total else 0.0)
     }
@@ -132,17 +132,21 @@ fun maybeProcessExpenses(s: AppState) {
     val expensesDayISO = addDaysISO(payDay.toString(), 1)
     if (s.simDateISO != expensesDayISO) return
 
+    if (!s.settings.autoPayExpenses) return
     val ym = ymKey(s.simDateISO)
     if (s.lastExpensesPaidYM == ym) return
     s.lastExpensesPaidYM = ym
 
-    val totalExpenses = s.expenses.sumOf { it.amount }
+    val pending = s.expenses.filter { it.paidYM != ym }
+    val totalExpenses = pending.sumOf { it.amount }
     val actualExpenses = round2(Math.min(totalExpenses, Math.max(0.0, s.cash)))
     if (actualExpenses > 0) {
         s.cash -= actualExpenses
         s.totalExpensesPaid += actualExpenses
         val monthLabel = MONTH_NAMES[monthIdx] + " de " + year
-        addHistory(s, "despesa", "Gastos fixos de $monthLabel (1 dia após o salário)", -actualExpenses, cats = fixedCats(s, actualExpenses, totalExpenses))
+        addHistory(s, "despesa", "Gastos fixos de $monthLabel (1 dia após o salário)", -actualExpenses, cats = fixedCats(s, actualExpenses, totalExpenses, pending))
+        val f = if (totalExpenses > 0) actualExpenses / totalExpenses else 0.0
+        pending.forEach { it.paidYM = ym; it.paidAmount = round2(it.amount * f) }
     }
     if (actualExpenses < totalExpenses - 0.01) {
         addHistory(s, "aviso", "Caixa insuficiente: gastos fixos pagos parcialmente (${formatBRL(actualExpenses)} de ${formatBRL(totalExpenses)})", 0.0)
@@ -154,7 +158,7 @@ fun maybeProcessIncomePayment(s: AppState) {
     when (s.income.incomeType) {
         "autonomo" -> {}
         "renda" -> maybeProcessBeneficioPrincipal(s)
-        else -> maybeProcessSalarioPrincipal(s)
+        else -> {} // CLT: o salário entra só quando é lançado (contracheque)
     }
     maybeProcessSecondaryIncome(s)
 }
@@ -187,103 +191,6 @@ fun maybeProcessSecondaryIncome(s: AppState) {
         s.income.totalReceived += amount
         addHistory(s, "renda", sec.label.ifEmpty { "Renda extra" } + " recebida", amount)
     }
-}
-
-/** FGTS retroativo a partir da data de admissão — sempre recalculado do zero. */
-fun recomputeFgtsBackfill(s: AppState) {
-    s.fgts.balance = round2(s.fgts.balance - s.fgts.lastBackfillAmount)
-    val hireISO = s.income.hireDateISO
-    if (hireISO.isNullOrEmpty() || s.income.incomeType != "empregado") {
-        s.fgts.lastBackfillAmount = 0.0
-        return
-    }
-    val hire = isoToDate(hireISO)
-    val today = isoToDate(s.simDateISO)
-    var months = (today.year - hire.year) * 12 + (today.monthIdx() - hire.monthIdx())
-    if (today.dayOfMonth < hire.dayOfMonth) months -= 1
-    months = Math.max(0, months)
-    val amount = round2(months * Math.max(0.0, s.income.baseSalary) * 0.08)
-    s.fgts.lastBackfillAmount = amount
-    s.fgts.balance = round2(s.fgts.balance + amount)
-}
-
-fun maybeProcessSalarioPrincipal(s: AppState) {
-    val d = isoToDate(s.simDateISO)
-    val year = d.year
-    val monthIdx = d.monthIdx()
-    val payDay = getNthBusinessDay(year, monthIdx, 5)
-    if (d != payDay) return
-
-    var workYear = year
-    var workMonth = monthIdx - 1
-    if (workMonth < 0) { workMonth = 11; workYear -= 1 }
-    val workYM = "%04d-%02d".format(workYear, workMonth + 1)
-    if (s.lastIncomePaidYM == workYM) return
-    s.lastIncomePaidYM = workYM
-
-    if (s.income.feriasEnabled && workMonth == s.income.feriasMonth) {
-        addHistory(s, "aviso", "Sem salário este mês — ${MONTH_NAMES[workMonth]} foi mês de férias, já coberto no pagamento anterior", 0.0)
-        return
-    }
-
-    val inc = computeMonthlyIncome(s, workYear, workMonth)
-    val workLabel = MONTH_NAMES[workMonth] + " de " + workYear
-    if (inc.net != 0.0) {
-        s.cash += inc.net
-        s.income.totalReceived += inc.net
-        val parts = mutableListOf<String>()
-        if (inc.holidaysCount > 0) parts.add("${inc.holidaysCount} feriado(s)")
-        addHistory(s, "renda", "Salário de $workLabel, recebido hoje" + (if (parts.isNotEmpty()) " — " + parts.joinToString(", ") else ""), inc.net)
-    }
-    if (inc.sundaysValue > 0) {
-        s.cash = round2(s.cash + inc.sundaysValue)
-        s.income.totalReceived += inc.sundaysValue
-        addHistory(s, "renda", "Recibo de domingo trabalhado (${inc.sundaysCount} dia(s)) — $workLabel", inc.sundaysValue)
-    }
-    if (inc.net != 0.0 || inc.sundaysValue > 0) {
-        val fgtsBase = round2(inc.salaryWithExtras + inc.holidaysValue + inc.sundaysValue)
-        s.fgts.balance = round2(s.fgts.balance + fgtsBase * 0.08)
-    }
-}
-
-fun maybeProcessThirteenth(s: AppState) {
-    if (s.income.incomeType != "empregado" || !s.income.thirteenthEnabled) return
-    val d = isoToDate(s.simDateISO)
-    val year = d.year
-    val monthIdx = d.monthIdx()
-    val day = d.dayOfMonth
-
-    if (monthIdx == 10 && day == 30 && s.lastThirteenthFirstYear != year) {
-        s.lastThirteenthFirstYear = year
-        val b = compute13thBreakdown(s)
-        s.cash = round2(s.cash + b.firstInstallment)
-        addHistory(s, "renda", "13º salário — 1ª parcela ($year)", b.firstInstallment)
-    }
-    if (monthIdx == 11 && day == 20 && s.lastThirteenthSecondYear != year) {
-        s.lastThirteenthSecondYear = year
-        val b = compute13thBreakdown(s)
-        s.cash = round2(s.cash + b.secondInstallmentNet)
-        s.fgts.balance = round2(s.fgts.balance + b.gross * 0.08)
-        addHistory(s, "renda", "13º salário — 2ª parcela (INSS ${formatBRL(b.inss)}, IR ${formatBRL(b.ir)})", b.secondInstallmentNet)
-    }
-}
-
-fun maybeProcessFerias(s: AppState) {
-    val fm = s.income.feriasMonth
-    if (s.income.incomeType != "empregado" || !s.income.feriasEnabled || fm == null) return
-    val d = isoToDate(s.simDateISO)
-    val year = d.year
-    val monthIdx = d.monthIdx()
-    if (monthIdx != fm) return
-    val payDay = getNthBusinessDay(year, monthIdx, 5)
-    if (d != payDay) return
-    if (s.lastFeriasYear == year) return
-    s.lastFeriasYear = year
-
-    val b = computeFeriasBreakdown(s)
-    s.cash = round2(s.cash + b.net)
-    s.fgts.balance = round2(s.fgts.balance + s.income.baseSalary * 0.08)
-    addHistory(s, "renda", "Férias + 1/3 constitucional (${MONTH_NAMES[monthIdx]}/$year)", b.net)
 }
 
 /* ============================================================
@@ -380,8 +287,6 @@ fun simulateOneDay(s: AppState) {
     s.simDateISO = addDaysISO(s.simDateISO, 1)
 
     maybeProcessIncomePayment(s)
-    maybeProcessThirteenth(s)
-    maybeProcessFerias(s)
     maybeProcessExpenses(s)
     maybeProcessMonthlyEvents(s)
     maybeProcessCarteiraMonthlyEvents(s)
@@ -393,5 +298,6 @@ fun simulateOneDay(s: AppState) {
 fun syncToRealDate(s: AppState, todayISO: String = AppClock.todayISO(), maxDays: Int = Int.MAX_VALUE): Int {
     var n = 0
     while (s.simDateISO < todayISO && n < maxDays) { simulateOneDay(s); n++ }
+    if (n > 0) syncUsoToShopping(s) // o estoque de casa baixa a cada dia
     return n
 }

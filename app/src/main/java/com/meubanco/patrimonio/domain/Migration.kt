@@ -68,6 +68,11 @@ fun migrate(m: AppState) {
     }
     syncShoppingToFoodExpense(m)
     migrateUso(m)
+    // v65: sem simulação de salário — guarda um líquido aproximado só para projeções
+    if (m.income.incomeType == "empregado" && m.income.expectedNet <= 0.0 && m.income.baseSalary > 0) {
+        val inss = computeINSS(m.income.baseSalary)
+        m.income.expectedNet = round2(m.income.baseSalary - inss - computeIRRF(m.income.baseSalary, inss))
+    }
 
     m.assets.forEach { if (it.costBasis == null) it.costBasis = round2(it.quantity * it.price) }
     if (m.products.isNotEmpty()) m.nextProductId = Math.max(m.nextProductId, m.products.maxOf { it.id } + 1)

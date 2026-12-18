@@ -114,6 +114,7 @@ class Projection(
 /** Simula `days` dias à frente sem alterar o estado real. */
 fun project(s: AppState, days: Int): Projection {
     val c = cloneState(s)
+    c.settings.autoPayExpenses = true // a previsão conta com os gastos fixos ainda não pagos
     val before = c.history.size
     val firstTs = c.history.firstOrNull()
     var minCash = c.cash; var minISO = c.simDateISO

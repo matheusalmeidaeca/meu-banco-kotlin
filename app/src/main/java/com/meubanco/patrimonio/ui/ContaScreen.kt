@@ -15,6 +15,8 @@ fun ContaScreen(goTab: (String) -> Unit) {
     var buyCard by remember { mutableStateOf(false) }
     var newReserve by remember { mutableStateOf(false) }
     var newGoal by remember { mutableStateOf(false) }
+    var salario by remember { mutableStateOf(false) }
+    if (salario) SalarioSheet { salario = false }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!s.settings.simNoticeDismissed) Card {
@@ -30,12 +32,15 @@ fun ContaScreen(goTab: (String) -> Unit) {
                 GhostButton("Enviar Pix", Modifier.weight(1f)) { pix = "send" }
                 GhostButton("Receber Pix", Modifier.weight(1f)) { pix = "receive" }
             }
+            if (s.income.incomeType == "empregado" || s.payslips.isNotEmpty())
+                GhostButton("💼 Salário recebido (contracheque)", Modifier.fillMaxWidth()) { salario = true }
             KV("Patrimônio total", money(totalNetWorth(s)), P.gold)
             KV("Na carteira de investimentos", money(portfolioValue(s) + s.leftover))
             KV("Em caixinhas e metas", money(reservesTotalBalance(s) + goalsTotalSaved(s)))
             if (s.fgts.balance > 0) KV("FGTS", money(s.fgts.balance))
         }
 
+        if (s.monthlySpendLimit > 0) LimiteCard(compact = true)
         if (s.realAccounts.isNotEmpty()) Card(onClick = { goTab("config") }) {
             val b = realBalances(s); val m = realMonthSummary(s, AppClock.todayISO().take(7))
             Muted("🔗 Bancos reais (somente leitura)")

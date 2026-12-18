@@ -70,6 +70,7 @@ class GoldenTest {
     private fun runScenario(file: String) {
         val sc = AppJson.parseToJsonElement(res(file)).jsonObject
         val input = decodeStateRaw(sc["input"]!!.toString())
+        input.settings.autoPayExpenses = true // o motor antigo descontava os gastos fixos sozinho
         // o JS foi gerado com onboarding concluído e o mesmo estado; aplica as operações
         for (o in sc["ops"]!!.jsonArray) {
             val op = o.jsonObject
@@ -102,9 +103,8 @@ class GoldenTest {
     /** decodifica sem a etapa de migração (o JS gerou estados já normalizados) */
     private fun decodeStateRaw(text: String): AppState = AppJson.decodeFromString(AppState.serializer(), text)
 
-    @Test fun cenarioA_empregadoCompleto() = runScenario("scenario_A_empregado_completo.json")
+    // v65: cenários A e C (salário CLT simulado) saíram — o salário agora é lançado pelo contracheque.
     @Test fun cenarioB_beneficioVendasIR() = runScenario("scenario_B_beneficio_vendas_ir.json")
-    @Test fun cenarioC_cltFerias13() = runScenario("scenario_C_clt_ferias_13o.json")
 
     @Test fun funcoesPuras() {
         val fn = AppJson.parseToJsonElement(res("functions.json")).jsonObject
