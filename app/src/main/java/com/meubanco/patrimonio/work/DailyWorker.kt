@@ -58,6 +58,11 @@ class DailyWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
             if (s.settings.notifyBudget) newBudgetAlerts(s).forEach { Notifier.show(ctx, 30 + Math.abs(it.category.hashCode() % 1000), "Orçamento: ${it.category}", "Você usou ${formatBRL(it.spent)} de ${formatBRL(it.limit)} neste mês.") }
             Store.commit()
             // avisos
+            if (s.settings.notifyBills) billsDueSoon(s, 2).forEach { e ->
+                val d = expenseDaysToDue(s, e) ?: 0
+                Notifier.show(ctx, 2000 + e.id, if (d < 0) "Conta atrasada: ${e.name}" else "Conta vencendo: ${e.name}",
+                    formatBRL(e.amount) + " · " + expenseDueLabel(s, e) + ". Toque para marcar como paga.")
+            }
             for (c in allCards(s)) {
                 if (!c.enabled || !s.settings.notifyCard) continue
                 if (c.pendingAmount > 0 && c.pendingDueYM != null) {

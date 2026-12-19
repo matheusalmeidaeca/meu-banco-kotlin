@@ -50,14 +50,22 @@ private fun FixosSection() {
         KV("Já pagos", money(s.expenses.filter { isExpensePaid(s, it) }.sumOf { it.paidAmount }), P.green)
         KV("Esperando pagamento", money(pend.sumOf { it.amount }), P.red)
         if (pend.size > 1) PrimaryButton("Marcar todos como pagos (${pend.size})", Modifier.fillMaxWidth()) { handle(Store.mutate { payAllPendingExpenses(it) }) }
+        val late = pend.filter { (expenseDaysToDue(s, it) ?: 999) < 0 }
+        if (late.isNotEmpty()) Txt("⚠️ ${late.size} atrasado(s): ${late.joinToString { it.name }}", color = P.red, style = T.small)
+        pend.filter { (expenseDaysToDue(s, it) ?: -1) >= 0 }.minByOrNull { expenseDaysToDue(s, it)!! }?.let { Muted("Próximo: ${it.name} — ${expenseDueLabel(s, it)}") }
         SwitchRow("Descontar sozinho no 6º dia útil", s.settings.autoPayExpenses) { Store.mutate { st -> st.settings.autoPayExpenses = it } }
         Muted(if (s.settings.autoPayExpenses) "O que não estiver pago até lá é descontado do saldo automaticamente." else "Nada é descontado sozinho: toque em \"Marcar pago\" quando pagar. Todo mês eles voltam a ficar pendentes.")
     }
-    s.expenses.forEach { e ->
+    expensesByDue(s).forEach { e ->
         var edit by remember { mutableStateOf(false) }
         Card(onClick = { edit = true }) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(Modifier.weight(1f)) { Txt(e.name, bold = true); Muted(e.category + when (e.id) { s.shoppingLinkedExpenseId -> " · ligado à lista de compras"; else -> "" }) }
+                Column(Modifier.weight(1f)) {
+                    Txt(e.name, bold = true); Muted(e.category + when (e.id) { s.shoppingLinkedExpenseId -> " · ligado à lista de compras"; else -> "" })
+                    val dd = expenseDaysToDue(s, e)
+                    if (isExpensePaid(s, e)) { if (e.dueDay > 0) Muted("vence dia ${e.dueDay}") }
+                    else Txt(expenseDueLabel(s, e), style = T.small, color = when { dd == null -> P.muted; dd < 0 -> P.red; dd <= 3 -> P.gold; else -> P.muted })
+                }
                 Column(horizontalAlignment = Alignment.End) {
                     Txt(money(e.amount), bold = true)
                     if (isExpensePaid(s, e)) TextButton({ undo = e }) { Txt("✓ Pago", color = P.green, bold = true) }
@@ -67,10 +75,14 @@ private fun FixosSection() {
         }
         if (edit) {
             var name by remember { mutableStateOf(e.name) }; var amt by remember { mutableStateOf<Double?>(e.amount) }; var cat by remember { mutableStateOf(e.category) }
+            var due by remember { mutableStateOf<Double?>(e.dueDay.takeIf { it > 0 }?.toDouble()) }
             FormDialog("Editar gasto", { edit = false }, "Salvar", {
-                Store.mutate { e.name = name.ifBlank { e.name }; e.amount = amt ?: 0.0; e.category = cat }; true
+                val dd = (due ?: 0.0).toInt()
+                if (dd !in 0..31) { Ui.show("Dia do vencimento entre 1 e 31."); false }
+                else { Store.mutate { e.name = name.ifBlank { e.name }; e.amount = amt ?: 0.0; e.category = cat; e.dueDay = dd }; true }
             }) {
                 Field(name, { name = it }, "Nome")
+                NumField(due, { due = it }, "Dia do vencimento (1 a 31)", decimals = false)
                 if (!isLinkedExpense(s, e.id)) NumField(amt, { amt = it }, "Valor mensal", suffix = "R$")
                 else Muted(if (e.id == s.shoppingLinkedExpenseId) "O valor vem da sua lista de compras." else "O valor é calculado em Por uso (consumo + cardápio).")
                 ChipRow(EXPENSE_CATEGORIES.map { it to it }, cat) { cat = it }
@@ -89,10 +101,14 @@ private fun FixosSection() {
     }
     if (add) {
         var name by remember { mutableStateOf("") }; var amt by remember { mutableStateOf<Double?>(null) }; var cat by remember { mutableStateOf("Contas") }
+        var due by remember { mutableStateOf<Double?>(null) }
         FormDialog("Novo gasto fixo", { add = false }, "Adicionar", {
-            if (name.isBlank()) false else { Store.mutate { addExpense(it, name.trim(), amt ?: 0.0, cat) }; true }
+            val dd = (due ?: 0.0).toInt()
+            if (name.isBlank()) false else if (dd !in 0..31) { Ui.show("Dia do vencimento entre 1 e 31."); false }
+            else { Store.mutate { addExpense(it, name.trim(), amt ?: 0.0, cat, dd) }; true }
         }) {
             Field(name, { name = it }, "Nome"); NumField(amt, { amt = it }, "Valor mensal", suffix = "R$")
+            NumField(due, { due = it }, "Dia do vencimento (1 a 31)", decimals = false)
             ChipRow(EXPENSE_CATEGORIES.map { it to it }, cat) { cat = it }
         }
     }

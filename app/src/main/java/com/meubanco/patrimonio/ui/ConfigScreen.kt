@@ -171,6 +171,7 @@ fun ConfigScreen() {
         ExpandCard("💡 Aprender & ajuda") { AprenderScreen { t -> Store.mutate { it.activeMainTab = t } } }
         Section("🔔 Avisos") {
             SwitchRow("Fatura do cartão", s.settings.notifyCard) { Store.mutate { st -> st.settings.notifyCard = it } }
+            SwitchRow("Gasto fixo perto de vencer", s.settings.notifyBills) { Store.mutate { st -> st.settings.notifyBills = it } }
             SwitchRow("Resumo semanal (domingo)", s.settings.notifyWeekly) { Store.mutate { st -> st.settings.notifyWeekly = it } }
             SwitchRow("Orçamento por categoria", s.settings.notifyBudget) { Store.mutate { st -> st.settings.notifyBudget = it } }
             SwitchRow("Parcelas de dívidas", s.settings.notifyDebt) { Store.mutate { st -> st.settings.notifyDebt = it } }

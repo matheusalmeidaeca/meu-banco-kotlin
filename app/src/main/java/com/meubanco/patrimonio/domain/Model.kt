@@ -182,7 +182,8 @@ class Profile(var birthDateISO: String? = null, var sex: String? = null)
 
 @Serializable
 class Expense(var id: Int = 0, var name: String = "", var amount: Double = 0.0, var category: String = "Outros",
-    var paidYM: String? = null, var paidAmount: Double = 0.0) // v66: marcado como pago no mês
+    var paidYM: String? = null, var paidAmount: Double = 0.0, // v66: marcado como pago no mês
+    @Serializable(with = LInt::class) var dueDay: Int = 0) // v70: dia do vencimento (0 = sem)
 
 @Serializable
 class HistoryEntry(
@@ -324,6 +325,7 @@ class Settings(
     var notifyBudget: Boolean = true,
     var notifyDebt: Boolean = true,
     var notifyCard: Boolean = true,
+    var notifyBills: Boolean = true, // v70: avisar gasto fixo perto de vencer
     var notifyWeekly: Boolean = true,
 )
 

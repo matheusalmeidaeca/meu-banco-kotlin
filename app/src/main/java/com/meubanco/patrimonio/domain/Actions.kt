@@ -224,9 +224,9 @@ fun freeSpendThisMonthByCategory(s: AppState): Map<String, Double> {
     return out
 }
 
-fun addExpense(s: AppState, name: String, amount: Double, category: String) {
+fun addExpense(s: AppState, name: String, amount: Double, category: String, dueDay: Int = 0) {
     if (name.isBlank() || amount <= 0) return
-    s.expenses.add(Expense(s.nextExpenseId++, name.trim(), amount, category.ifEmpty { "Outros" }))
+    s.expenses.add(Expense(s.nextExpenseId++, name.trim(), amount, category.ifEmpty { "Outros" }, dueDay = dueDay.coerceIn(0, 31)))
 }
 fun removeExpense(s: AppState, id: Int) { s.expenses.removeAll { it.id == id } }
 
@@ -545,3 +545,30 @@ fun limitNote(s: AppState): String {
     val left = monthLimitLeft(s)
     return if (left < 0) " · acima do limite do mês em ${formatBRL(-left)}" else " · resta ${formatBRL(left)} do limite"
 }
+
+
+/* ---------- v70: vencimento dos gastos fixos ---------- */
+/** Data de vencimento neste mês (dia 31 em fevereiro vira o último dia). */
+fun expenseDueISO(s: AppState, e: Expense): String? {
+    if (e.dueDay !in 1..31) return null
+    val d = isoToDate(s.simDateISO)
+    return d.withDayOfMonth(Math.min(e.dueDay, d.lengthOfMonth())).toString()
+}
+/** Dias até vencer (negativo = atrasado). */
+fun expenseDaysToDue(s: AppState, e: Expense): Int? = expenseDueISO(s, e)?.let { daysBetweenISO(s.simDateISO, it) }
+fun expenseDueLabel(s: AppState, e: Expense): String {
+    val d = expenseDaysToDue(s, e) ?: return "sem vencimento"
+    return "vence dia ${e.dueDay} · " + when {
+        d < -1 -> "atrasado há ${-d} dias"
+        d == -1 -> "atrasado desde ontem"
+        d == 0 -> "vence hoje"
+        d == 1 -> "vence amanhã"
+        else -> "em $d dias"
+    }
+}
+/** Pendentes ordenados pelo vencimento (sem data no fim). */
+fun expensesByDue(s: AppState): List<Expense> =
+    s.expenses.sortedWith(compareBy<Expense>({ isExpensePaid(s, it) }, { expenseDaysToDue(s, it) ?: 999 }, { it.name.lowercase() }))
+/** Gastos fixos pendentes que vencem em até [days] dias ou já venceram. */
+fun billsDueSoon(s: AppState, days: Int = 2): List<Expense> =
+    s.expenses.filter { !isExpensePaid(s, it) && it.amount > 0 && (expenseDaysToDue(s, it) ?: 999) <= days }
